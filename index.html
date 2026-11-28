@@ -68,8 +68,11 @@
     </script>
 
     <!-- Mapbox GL JS -->
-    <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet" />
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+    <!-- 3D city maps (MapLibre, free tiles) - the rest of the app still calls it "mapboxgl" -->
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+    <script src="js/smd-city3d.js?v=84"></script>
 
     <link rel="stylesheet" href="css/style.css">
     <style>
@@ -79,6 +82,13 @@
         .mapboxgl-ctrl-group { background: #000000 !important; border: 1px solid #262626 !important; border-radius: 12px !important; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.5) !important; pointer-events: auto !important; }
         .mapboxgl-ctrl-group button { background-color: #000000 !important; cursor: pointer !important; pointer-events: auto !important; touch-action: manipulation !important; -webkit-tap-highlight-color: transparent; }
         .mapboxgl-ctrl-group button + button { border-top: 1px solid #262626 !important; }
+        .maplibregl-ctrl-top-right { z-index: 9999 !important; pointer-events: auto !important; }
+        .maplibregl-ctrl-group { background: #000000 !important; border: 1px solid #262626 !important; border-radius: 12px !important; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.5) !important; pointer-events: auto !important; }
+        .maplibregl-ctrl-group button { background-color: #000000 !important; cursor: pointer !important; pointer-events: auto !important; touch-action: manipulation !important; -webkit-tap-highlight-color: transparent; }
+        .maplibregl-ctrl-group button + button { border-top: 1px solid #262626 !important; }
+        .maplibregl-ctrl-icon { filter: brightness(0) saturate(100%) invert(84%) sepia(49%) saturate(543%) hue-rotate(358deg) brightness(102%) contrast(102%) !important; }
+        .maplibregl-ctrl-attrib { font-size: 9px !important; background: rgba(0,0,0,.45) !important; color: #cbd5e1 !important; }
+        .maplibregl-ctrl-attrib a { color: #cbd5e1 !important; }
         .mapboxgl-ctrl-icon { filter: brightness(0) saturate(100%) invert(84%) sepia(49%) saturate(543%) hue-rotate(358deg) brightness(102%) contrast(102%) !important; }
         #driver-3d-btn { touch-action: manipulation !important; -webkit-tap-highlight-color: transparent; pointer-events: auto !important; }
         #brand-logo, .brand-logo { width: 4rem !important; height: 4rem !important; min-width: 4rem !important; min-height: 4rem !important; }
@@ -320,7 +330,7 @@
 
     <script>window.__smdLandingVisible=function(){var l=document.getElementById("landing-view");return !!(l&&l.offsetParent!==null);};</script>
     <script src="js/app.js?v=77"></script>
-    <script src="js/tracker.js?v=79"></script>
+    <script src="js/tracker.js?v=85"></script>
 <script>
 window.soloRecenterMap = function() {
   try {
@@ -575,28 +585,67 @@ window.soloFitBoth = function() {
     container.style.width = '100%';
 
     mapboxgl.accessToken = window.MAPBOX_TOKEN || DEFAULT_TOKEN;
+    const S3 = window.SMD3D || null;
     const map = new mapboxgl.Map({
       container: container,
-      style: 'mapbox://styles/mapbox/streets-v12',
+      style: S3 ? S3.STYLE : 'mapbox://styles/mapbox/streets-v12',
       center: [-95.397, 29.991],
-      zoom: 12.2,
+      zoom: S3 ? 18.1 : 12.2,
+      pitch: S3 ? 60 : 0,
+      maxPitch: 70,
       interactive: true
     });
+    if (S3) S3.dress(map);
     window.__smdPreviewMap = map;
+    const mapReady = new Promise((res) => map.on('load', res));
 
     const coords = await fetchRoadCoords(mapboxgl.accessToken);
+    await mapReady;
 
-    map.on('load', () => {
+    {
       if (!map.getSource('smd-preview-route')) {
         map.addSource('smd-preview-route', {
           type: 'geojson',
-          data: {
-            type: 'Feature',
-            properties: {},
-            geometry: { type: 'LineString', coordinates: coords }
-          }
+          data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }
         });
       }
+      if (S3) {
+        S3.routeLayers(map, 'smd-preview-route', 'smd-preview-route-line');
+        // live demo: the 3D truck drives the gold route, drone camera behind it
+        const R = Math.PI / 180;
+        const segM = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos(a[1] * R) * 111320, (b[1] - a[1]) * 110574);
+        const cum = [0];
+        for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + segM(coords[i - 1], coords[i]));
+        const L = cum[cum.length - 1] || 1;
+        const at = (m) => {
+          m = ((m % L) + L) % L;
+          let lo = 0, hi = cum.length - 1;
+          while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= m) lo = mid; else hi = mid; }
+          const t = (m - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = coords[lo], b = coords[hi];
+          return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        };
+        const truck = S3.vehicleMarker(map, { kind: window.SMD_VEHICLE_KIND || 'monster', colors: window.SMD_VEHICLE_COLORS || null });
+        let m = L * 0.08, last = performance.now();
+        const dr = S3.drone(map, { zoom: 18.1, pitch: 60 });
+        dr.button();
+        setInterval(() => { if (container.offsetParent && !dr.touring()) dr.tour(); }, 22000);
+        const first = at(m);
+        truck.setLngLat(first).setRotation(bearingBetween(first, at(m + 8)));
+        map.jumpTo({ center: first, bearing: bearingBetween(first, at(m + 8)) });
+        map.once('idle', () => { try { S3.plantTrees(map, coords, at(m), 1600); } catch (e) {} });
+        const drive = (now) => {
+          requestAnimationFrame(drive);
+          const dt = Math.min(0.1, (now - last) / 1000); last = now;
+          if (!container.offsetParent) return;
+          m += 12.5 * dt;
+          const p = at(m), brg = bearingBetween(at(m - 6), at(m + 10));
+          truck.setLngLat(p).setRotation(brg);
+          S3.keepTrees(map, coords, p);
+          dr.track({ lng: p[0], lat: p[1], bearing: brg });
+        };
+        requestAnimationFrame(drive);
+        map.resize();
+      } else {
       if (!map.getLayer('smd-preview-route-casing')) {
         map.addLayer({
           id: 'smd-preview-route-casing',
@@ -632,7 +681,8 @@ window.soloFitBoth = function() {
 
       map.jumpTo({ center: truckPos, zoom: 13.5 });
       map.resize();
-    });
+      }
+    }
   }
 
   if (document.readyState === 'loading') {
@@ -699,6 +749,7 @@ window.soloFitBoth = function() {
 <script id="smd-landing-3d-buildings-layer">
 (function() {
   function applyLanding3D(map) {
+    if (window.SMD3D) return; // the 3D city look handles this now
     try {
       if (!map || typeof map.getStyle !== 'function' || typeof map.addLayer !== 'function') return;
       if (typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded()) {
@@ -1265,13 +1316,16 @@ window.soloFitBoth = function() {
     modal.innerHTML = `
       <div style="width:100%;max-width:420px;background:#12141c;border:1px solid #2a2f3d;border-radius:16px;padding:22px;color:#fff;font-family:system-ui,-apple-system,sans-serif;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <span style="font-weight:900;font-size:16px;color:#fbbf24;">Fleet Command   $49/mo</span>
+          <span style="font-weight:900;font-size:16px;color:#fbbf24;">Fleet Command — $49/mo</span>
           <button type="button" id="smd-fg-close" style="background:none;border:none;color:#9ca3af;font-size:20px;cursor:pointer;">&times;</button>
         </div>
         <p style="font-size:13px;color:#d1d5db;margin:0 0 14px;">Solo remains free forever. Fleet Command requires a verified email and an active $49/mo subscription.</p>
         <div id="smd-fg-step-auth">
           <input id="smd-fg-email" type="email" placeholder="Work email address" style="width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:8px;border-radius:10px;border:1px solid #374151;background:#0b0d12;color:#fff;font-size:13px;" />
-          <input id="smd-fg-pass" type="password" placeholder="Password (min 6 chars)" style="width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;border-radius:10px;border:1px solid #374151;background:#0b0d12;color:#fff;font-size:13px;" />
+          <div style="position:relative;margin-bottom:10px;">
+            <input id="smd-fg-pass" type="password" placeholder="Password (min 6 chars)" style="width:100%;box-sizing:border-box;padding:10px 64px 10px 12px;border-radius:10px;border:1px solid #374151;background:#0b0d12;color:#fff;font-size:13px;" />
+            <button type="button" id="smd-fg-eye" aria-label="Show password" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:#1b1f2b;border:1px solid #374151;color:#fbbf24;font-weight:800;font-size:11px;padding:5px 8px;border-radius:8px;cursor:pointer;touch-action:manipulation;">Show</button>
+          </div>
           <div style="display:flex;gap:8px;margin-bottom:8px;">
             <button type="button" id="smd-fg-signin" style="flex:1;padding:10px;border-radius:10px;border:none;background:#f59e0b;color:#000;font-weight:800;font-size:13px;cursor:pointer;">Sign In</button>
             <button type="button" id="smd-fg-signup" style="flex:1;padding:10px;border-radius:10px;border:1px solid #f59e0b;background:transparent;color:#fbbf24;font-weight:800;font-size:13px;cursor:pointer;">Create Account</button>
@@ -1284,10 +1338,12 @@ window.soloFitBoth = function() {
             <button type="button" id="smd-fg-resend" style="flex:1;padding:10px;border-radius:10px;border:1px solid #f59e0b;background:transparent;color:#fbbf24;font-weight:800;font-size:12px;cursor:pointer;">Resend Email</button>
             <button type="button" id="smd-fg-recheck" style="flex:1;padding:10px;border-radius:10px;border:none;background:#f59e0b;color:#000;font-weight:800;font-size:12px;cursor:pointer;">I've Verified</button>
           </div>
+          <button type="button" class="smd-fg-switch" style="width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #374151;background:#1b1f2b;color:#e5e7eb;font-weight:700;font-size:12px;cursor:pointer;">Use a different email</button>
         </div>
         <div id="smd-fg-step-pay" style="display:none;">
           <p style="font-size:13px;color:#e5e7eb;margin:0 0 12px;">Email verified. Subscribe to <strong>Fleet Command ($49/mo)</strong> to unlock multi-driver dispatch.</p>
-          <button type="button" id="smd-fg-checkout" style="width:100%;padding:11px;border-radius:10px;border:none;background:#f59e0b;color:#000;font-weight:900;font-size:13px;cursor:pointer;">Subscribe   $49/mo</button>
+          <button type="button" id="smd-fg-checkout" style="width:100%;padding:11px;border-radius:10px;border:none;background:#f59e0b;color:#000;font-weight:900;font-size:13px;cursor:pointer;">Subscribe — $49/mo</button>
+          <button type="button" class="smd-fg-switch" style="width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #374151;background:#1b1f2b;color:#e5e7eb;font-weight:700;font-size:12px;cursor:pointer;">Use a different email</button>
         </div>
         <div id="smd-fg-status" style="margin-top:10px;font-size:12px;color:#9ca3af;min-height:16px;"></div>
       </div>
@@ -1355,6 +1411,26 @@ window.soloFitBoth = function() {
         setStatus('Verification email sent. Check inbox & spam.');
       } catch (e) { setStatus(e.message || 'Could not send email.', true); }
     };
+
+    // Show / hide password
+    document.getElementById('smd-fg-eye').onclick = () => {
+      const f = document.getElementById('smd-fg-pass'), b = document.getElementById('smd-fg-eye');
+      const show = f.type === 'password';
+      f.type = show ? 'text' : 'password';
+      b.textContent = show ? 'Hide' : 'Show';
+    };
+
+    // Sign out of the stuck account and go back to the email/password form
+    modal.querySelectorAll('.smd-fg-switch').forEach((btn) => {
+      btn.onclick = async () => {
+        try { const a = getAuth(); if (a) await a.signOut(); } catch (e) {}
+        window.__smdAuthPromise = null;
+        document.getElementById('smd-fg-email').value = '';
+        document.getElementById('smd-fg-pass').value = '';
+        setStatus('');
+        showStep('auth');
+      };
+    });
 
     document.getElementById('smd-fg-recheck').onclick = async () => {
       const u = getAuth() && getAuth().currentUser;
@@ -1427,6 +1503,32 @@ window.soloFitBoth = function() {
     modal._showStep('pay');
     return false;
   };
+})();
+</script>
+<script id="smd-signout-firebase">
+// Solo "Sign Out" also signs out of Firebase, stops GPS, and ends any live trip,
+// so the Fleet gate never sees an old account and the next trip starts clean.
+(function() {
+  function wrap() {
+    const orig = window.handleSignOut;
+    if (typeof orig !== 'function' || orig._smdWrapped) return;
+    window.handleSignOut = function() {
+      const args = arguments, self = this;
+      let sid = null, live = false;
+      try { sid = localStorage.getItem('smd_session_id'); live = localStorage.getItem('smd_active_broadcast') === 'true'; } catch (e) {}
+      try { if (typeof window.stopRealTimeTracking === 'function') window.stopRealTimeTracking(); } catch (e) {}
+      const auth = (window.firebase && typeof firebase.auth === 'function') ? firebase.auth() : null;
+      const endTrip = (live && sid && window.db)
+        ? window.db.ref('broadcasts/' + sid).update({ ended: true, timestamp: Date.now() }).catch(() => {})
+        : Promise.resolve();
+      endTrip.then(() => auth ? auth.signOut() : null).catch(() => {}).then(() => { window.__smdAuthPromise = null; });
+      return orig.apply(self, args);
+    };
+    window.handleSignOut._smdWrapped = true;
+  }
+  wrap();
+  document.addEventListener('DOMContentLoaded', wrap);
+  window.addEventListener('load', wrap);
 })();
 </script>
 </body>

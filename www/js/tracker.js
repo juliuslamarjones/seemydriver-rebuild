@@ -11,13 +11,15 @@ const LS = window.SafeStorage || {
 };
 
 const MPS_TO_MPH = 2.23694;
-const ENGINE_VERSION = 'v69-route-lock';
+const ENGINE_VERSION = 'v76-stopfix';
 const HEADING_UP = false;
 
 const MAPBOX_TOKEN = 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
-mapboxgl.accessToken = MAPBOX_TOKEN;
+try { mapboxgl.accessToken = MAPBOX_TOKEN; } catch (e) {}
+const S3D = () => window.SMD3D || null;
+const CHASE_PITCH = 60, CHASE_ZOOM = 18.3;
 
-const LIGHT_STREETS_STYLE = 'mapbox://styles/mapbox/streets-v12';
+const LIGHT_STREETS_STYLE = window.SMD3D ? window.SMD3D.STYLE : 'mapbox://styles/mapbox/streets-v12';
 
 const $ = (id) => document.getElementById(id);
 const getDb = () => window.db || (typeof db !== 'undefined' ? db : null);
@@ -198,19 +200,41 @@ RouteLine.prototype.coordsAfter = function (s) {
     return out;
 };
 
+// ==========================================================
+// ROUTE FOLLOWER v75 "dead-zone proof"
+//  - the truck is ALWAYS drawn on the yellow line; raw GPS only says how far along it we are
+//  - junk fixes are thrown out: bad accuracy, impossible jumps (teleports), points far off the road
+//  - a big jump along the route is only believed when a 2nd fix confirms it
+//  - signal lost (overpasses, tunnels): truck keeps rolling at its last speed, then eases off,
+//    and never runs more than MAX_LEAD metres past the last real fix
+//  - signal back: truck speeds up / slows down over a few seconds to meet the real spot (no snapping)
+//  - re-route only after several clean, consistent fixes off the line (not from overpass junk)
+// ==========================================================
 const FOLLOW_CFG = {
-    goodAccuracy: 35,     // m: fully trusted
-    weakAccuracy: 100,    // m: worse than this = ignored (dead zone junk)
+    goodAccuracy: 30,     // m: fully trusted
+    weakAccuracy: 80,     // m: worse than this = 'rough' fix (only used to adjust speed)
+    junkAccuracy: 150,    // m: worse than this = ignored completely
     stopSpeed: 0.9,       // m/s (~2 mph)
-    maxSpeed: 40,         // m/s (~90 mph)
-    deadReckonHold: 90,   // s: glide at full speed with no good fix
-    deadReckonDecay: 240, // s: then fade speed out
-    deadReckonMax: 300,   // s: then stop
-    catchUpGain: 0.6,
+    maxSpeed: 38,         // m/s (~85 mph)
+    holdSec: 75,          // dead zone: keep full last speed this long
+    decaySec: 150,        // ...then ease the speed off slowly
+    maxDeadSec: 300,      // ...and stop after this long with no signal
+    maxLead: 6000,        // m: never roll further than this past the last real fix
+    catchUpSec: 4,        // close any gap over about this many seconds
+    accel: 4.5,           // m/s^2 max speed-up (smooth, car-like)
+    brake: 8,             // m/s^2 max slow-down
+    gate: 45,             // m: a fix this close to where we expect is accepted right away
+    confirm: 40,          // m: a far-away fix must be confirmed by the next one within this
     headingLookAhead: 15,
-    headingRate: 200,     // deg/s
-    offRouteDistance: 45,
-    offRouteCount: 3
+    headingRate: 160,     // deg/s
+    offRouteDistance: 50,
+    offRouteCount: 4,
+    offRouteMinSec: 8,
+    offRouteMaxAcc: 25,
+    junkHoldMs: 15000,    // after a teleport-style fix, treat the area as a dead zone this long
+    coastMinSpeed: 6.7,   // m/s (~15 mph): only keep rolling through silence if we were really driving
+    silentSec: 3,         // no fixes at all for this long = the phone went quiet
+    stopTrustAcc: 50      // m: a fix this accurate that says "speed 0" is believed (stopped / red light)
 };
 
 function RouteFollower(onOffRoute) {
@@ -220,12 +244,13 @@ function RouteFollower(onOffRoute) {
     this.s = null; this.targetS = null;
     this.v = 0; this.vEst = 0; this.bearing = null;
     this.lastGoodTime = null; this.lastGoodS = null; this.lastGoodFixTime = null;
-    this.offCount = 0; this.jumpCount = 0; this.lastFix = null;
+    this.lastRaw = null; this.pending = null; this.junkUntil = 0;
+    this.offPts = []; this.jumpCount = 0; this.lastFix = null;
 }
 
 RouteFollower.prototype.setRoute = function (coords, hint) {
     this.route = new RouteLine(coords);
-    this.offCount = 0; this.jumpCount = 0;
+    this.offPts = []; this.jumpCount = 0; this.pending = null;
     const h = hint || this.lastFix;
     if (h) {
         const p = this.route.project(h.lng, h.lat);
@@ -237,11 +262,25 @@ RouteFollower.prototype.setRoute = function (coords, hint) {
     }
 };
 
+RouteFollower.prototype.inDeadZone = function (now) {
+    now = now || Date.now();
+    const gap = this.lastGoodTime ? (now - this.lastGoodTime) / 1000 : 0;
+    return now < this.junkUntil || gap > 6;
+};
+
 RouteFollower.prototype.pushFix = function (fix, now) {
     if (!fix || !isFinite(fix.lat) || !isFinite(fix.lng)) return;
     now = now || Date.now();
     const o = this.o;
     const acc = isFinite(fix.accuracy) ? fix.accuracy : 50;
+
+    // 1) teleport filter: a jump no car could make is junk (overpass / multipath bounce)
+    if (this.lastRaw) {
+        const dt = Math.max(0.2, (now - this.lastRaw.time) / 1000);
+        const d = distM(this.lastRaw.lng, this.lastRaw.lat, fix.lng, fix.lat);
+        if (d > 60 && d / dt > o.maxSpeed * 1.6) { this.junkUntil = now + o.junkHoldMs; return; }
+    }
+    this.lastRaw = { lng: fix.lng, lat: fix.lat, time: now };
     this.lastFix = { lat: fix.lat, lng: fix.lng, accuracy: acc, time: now };
     const R = this.route;
     if (!R) return;
@@ -253,57 +292,118 @@ RouteFollower.prototype.pushFix = function (fix, now) {
         if (acc <= o.weakAccuracy) { this.lastGoodTime = now; this.lastGoodS = p0.s; }
         return;
     }
-    if (acc > o.weakAccuracy) return; // dead-zone junk: keep gliding
+    if (acc > o.junkAccuracy) return; // junk: keep rolling
+    this.lastHeard = now; // the phone is still talking to us (this is NOT a dead zone)
 
     const gap = this.lastGoodTime ? (now - this.lastGoodTime) / 1000 : 0;
-    const reach = Math.max(400, (this.vEst || 15) * gap * 1.5 + 400);
-    // search AHEAD only: can't snap across a U-turn loop or to the opposite frontage road
-    const p = R.project(fix.lng, fix.lat, Math.max(0, this.targetS - 80), this.targetS + reach);
+    const reach = (now < this.junkUntil || gap > 6) ? Math.max(300, o.maxSpeed * gap + 250) : Math.max(300, (this.vEst || 15) * gap * 1.6 + 250);
+    // search AHEAD only: can't snap across a U-turn loop or onto the frontage road going the other way
+    // (back to the last CONFIRMED spot, so we can tell when the rolling estimate ran ahead of reality)
+    const lo = Math.max(0, Math.min(this.targetS - 60, this.lastGoodS != null ? this.lastGoodS - 100 : this.targetS - 60));
+    const p = R.project(fix.lng, fix.lat, lo, this.targetS + reach);
+    const junky = now < this.junkUntil;
 
-    if (acc > o.goodAccuracy) {
-        // weak fix: small forward nudge only
-        if (p.s > this.targetS && p.d < 60) this.targetS += (p.s - this.targetS) * 0.3;
+    // 1b) STOPPED / TRAFFIC (v76): a decent fix saying "speed 0" that is still near the last real spot
+    // means we're parked, at a light, or stuck in traffic. Kill the rolling speed right now so the
+    // truck stops where it is instead of driving on ahead of the driver.
+    const sp = (fix.speed != null && isFinite(fix.speed) && fix.speed >= 0) ? fix.speed : null;
+    const nearLastReal = this.lastGoodS == null || (p.s - this.lastGoodS) < 25 + acc;
+    if (sp !== null && sp < o.stopSpeed && acc <= o.stopTrustAcc && nearLastReal && !junky) {
+        this.vEst = 0;
+        if (!this.stillSince) this.stillSince = now;
+        // stop where the truck is now, or roll up to the real spot if the truck is behind it
+        this.targetS = (p.d <= o.offRouteDistance) ? Math.min(this.targetS, Math.max(this.s, p.s)) : Math.min(this.targetS, this.s);
+    } else if (sp !== null && sp >= o.stopSpeed) {
+        this.stillSince = 0;
+    }
+
+    // 2) off-route watch: only clean, consistent fixes can trigger a re-route
+    if (p.d > o.offRouteDistance) {
+        if (acc <= o.offRouteMaxAcc && !junky) {
+            const prev = this.offPts[this.offPts.length - 1];
+            const ok = !prev || (distM(prev.lng, prev.lat, fix.lng, fix.lat) / Math.max(0.5, (now - prev.t) / 1000)) < o.maxSpeed * 1.2;
+            if (ok) this.offPts.push({ lng: fix.lng, lat: fix.lat, t: now }); else this.offPts = [];
+            // the whole route (not just ahead): maybe the route loops back, then just jump along it (confirmed twice)
+            const g = R.project(fix.lng, fix.lat);
+            if (g.d < 20 && Math.abs(g.s - this.targetS) > 150) {
+                if (++this.jumpCount >= 2) {
+                    this.targetS = g.s; this.jumpCount = 0; this.offPts = [];
+                    this.lastGoodTime = this.lastGoodFixTime = now; this.lastGoodS = g.s;
+                }
+                return;
+            }
+            const span = this.offPts.length ? (now - this.offPts[0].t) / 1000 : 0;
+            if (this.offPts.length >= o.offRouteCount && span >= o.offRouteMinSec) {
+                this.offPts = [];
+                if (typeof this.onOffRoute === 'function') this.onOffRoute({ lat: fix.lat, lng: fix.lng, accuracy: acc });
+            }
+        }
+        return; // never move the truck from an off-road point
+    }
+    this.offPts = []; this.jumpCount = 0;
+
+    if (acc > o.goodAccuracy || p.d > Math.max(35, acc * 1.5)) {
+        // rough fix (dead zone): can't trust the exact spot, but it still tells us roughly how fast we're going
+        const w = { s: p.s, t: now, acc: acc };
+        const prevW = this.lastWeak;
+        this.lastWeak = w;
+        if (prevW) {
+            const dtw = (now - prevW.t) / 1000, dsw = p.s - prevW.s;
+            const noise = (acc + prevW.acc) * 0.7;
+            if (dtw >= 3 && dtw <= 20 && Math.abs(dsw) > noise * 0.5) {
+                const vw = Math.max(0, Math.min(o.maxSpeed, dsw / dtw));
+                this.vEst = this.vEst * 0.6 + vw * 0.4;
+            } else if (dtw >= 3 && dtw <= 20 && Math.abs(dsw) <= noise * 0.5 && dtw > 6) {
+                // looks like we're barely moving (traffic): slow the rolling truck right down
+                this.vEst = this.vEst < o.coastMinSpeed ? 0 : this.vEst * 0.5;
+            }
+        }
+        // rolling estimate clearly ahead of / behind the rough fixes (two in a row agree): ease it toward them
+        const behind = this.targetS - p.s, sign = Math.sign(behind);
+        if (Math.abs(behind) > 120 + acc) {
+            if (this.weakSign === sign) this.targetS -= (behind - sign * acc) * 0.3;
+            this.weakSign = sign;
+        } else {
+            this.weakSign = 0;
+            if (-behind > 0 && -behind < 80 + acc && acc <= o.weakAccuracy) this.targetS += (-behind) * 0.25;
+        }
         return;
     }
 
-    // good fix: off-route watch (truck still stays drawn on the line)
-    if (p.d > o.offRouteDistance) {
-        const g = R.project(fix.lng, fix.lat);
-        if (g.d < 25 && Math.abs(g.s - this.targetS) > 150) {
-            if (++this.jumpCount >= 2) {
-                this.s = this.targetS = g.s; this.jumpCount = 0;
-                this.lastGoodTime = this.lastGoodFixTime = now; this.lastGoodS = g.s;
-            }
-            return;
-        }
-        if (++this.offCount >= o.offRouteCount) {
-            this.offCount = 0;
-            if (typeof this.onOffRoute === 'function') this.onOffRoute({ lat: fix.lat, lng: fix.lng, accuracy: acc });
-        }
-    } else {
-        this.offCount = 0;
-    }
-    this.jumpCount = 0;
-
+    // 3) speed
     let vMeas = null;
     if (fix.speed != null && isFinite(fix.speed) && fix.speed >= 0) vMeas = fix.speed;
     else if (this.lastGoodS != null && this.lastGoodFixTime != null) {
         const dt = (now - this.lastGoodFixTime) / 1000;
         if (dt > 0.5) vMeas = Math.max(0, (p.s - this.lastGoodS) / dt);
     }
-    if (vMeas != null) {
-        vMeas = Math.min(vMeas, o.maxSpeed);
-        this.vEst = vMeas < o.stopSpeed ? 0 : this.vEst * 0.4 + vMeas * 0.6;
+
+    // 4) gate: is this fix where we expect the truck to be?
+    const err = p.s - this.targetS;
+    const deadZone = junky || gap > 6;
+    if (deadZone || Math.abs(err) > Math.max(o.gate, acc * 2.5)) {
+        // coming out of a dead zone, or far from where we expected: believe it only when a 2nd clean fix
+        // agrees with it (moving forward along the line at a speed a real car can do)
+        const pd = this.pending, dtp = pd ? (now - pd.t) / 1000 : 0;
+        const ds = pd ? p.s - pd.s : 0;
+        const agrees = pd && dtp >= 0.5 && dtp <= 12 && ds >= -o.confirm && ds / dtp <= o.maxSpeed * 1.15;
+        if (!agrees) { this.pending = { s: p.s, t: now }; return; }
+        this.pending = null;
+        vMeas = Math.max(0, ds / dtp); // speed from the two agreeing fixes (more honest than a bounced Doppler speed)
+        this.junkUntil = 0;
+    } else {
+        this.pending = null;
     }
 
+    if (vMeas != null) {
+        vMeas = Math.min(vMeas, o.maxSpeed);
+        this.vEst = vMeas < o.stopSpeed ? 0 : (this.vEst ? this.vEst * 0.4 + vMeas * 0.6 : vMeas);
+    }
     const stopped = vMeas != null && vMeas < o.stopSpeed;
-    const err = p.s - this.targetS;
     if (stopped && Math.abs(err) < Math.max(10, acc * 0.6)) {
         // parked / red light: ignore jitter
-    } else if (err < -300) {
-        if (++this.jumpCount >= 2) { this.s = this.targetS = p.s; this.jumpCount = 0; }
     } else {
-        this.targetS = p.s; // if behind the drawn truck, it waits (never reverses)
+        this.targetS = p.s; // if behind the drawn truck, the truck waits (never reverses)
     }
     this.lastGoodTime = now;
     this.lastGoodFixTime = now;
@@ -317,9 +417,16 @@ RouteFollower.prototype.freeze = function () {
 
 RouteFollower.prototype.predictedSpeed = function (now) {
     const o = this.o;
-    const gap = this.lastGoodTime ? ((now || Date.now()) - this.lastGoodTime) / 1000 : 0;
-    if (gap > o.deadReckonMax) return 0;
-    if (gap > o.deadReckonHold) return this.vEst * Math.exp(-(gap - o.deadReckonHold) / o.deadReckonDecay);
+    now = now || Date.now();
+    const gap = this.lastGoodTime ? (now - this.lastGoodTime) / 1000 : 0;
+    if (this.stillSince) return 0; // phone says we're stopped: truck stays put
+    // phone went quiet: only keep rolling if we were really driving (overpass on the highway).
+    // Slow before the silence = stopped or crawling in traffic, so the truck waits for the next fix.
+    const silent = this.lastHeard ? (now - this.lastHeard) / 1000 : gap;
+    if (silent > o.silentSec && this.vEst < o.coastMinSpeed) return 0;
+    if (gap > o.maxDeadSec) return 0;
+    if (this.lastGoodS != null && this.targetS != null && this.targetS - this.lastGoodS > o.maxLead) return 0;
+    if (gap > o.holdSec) return this.vEst * Math.exp(-(gap - o.holdSec) / o.decaySec);
     return this.vEst;
 };
 
@@ -332,10 +439,17 @@ RouteFollower.prototype.step = function (dt, now) {
     const vPred = this.predictedSpeed(now);
     this.targetS = Math.min(R.total, this.targetS + vPred * dt);
 
+    // drive toward the target like a car: close the gap over a few seconds, smooth gas and brake
     const err = this.targetS - this.s;
-    let desired = vPred + err * o.catchUpGain;
-    desired = Math.max(0, Math.min(desired, o.maxSpeed * 1.5));
-    this.v += (desired - this.v) * (1 - Math.exp(-dt / 0.4));
+    let desired = vPred + err / o.catchUpSec;
+    const cap = err > 60 ? vPred + err / 2.5 : Math.max(vPred * 1.8, vPred + 12, 8);
+    desired = Math.max(0, Math.min(desired, cap));
+    const dv = desired - this.v;
+    // normal driving: gentle gas; catching up after a dead zone: fast-forward along the line in a few seconds
+    const accel = err > 60 ? Math.max(o.accel, err / o.catchUpSec) : o.accel;
+    const brake = (this.v - desired) > 8 ? Math.max(o.brake, (this.v - desired) * 2) : o.brake;
+    this.v += Math.max(-brake * dt, Math.min(accel * dt, dv));
+    if (err <= 0.3 && vPred < 0.05) this.v = Math.max(0, this.v - o.brake * dt);
     if (this.v < 0.05 && err <= 0) this.v = 0;
     this.s = Math.min(R.total, this.s + this.v * dt);
 
@@ -347,10 +461,11 @@ RouteFollower.prototype.step = function (dt, now) {
 
     const ll = R.toLngLat(R.pointAt(this.s));
     const gap = this.lastGoodTime ? (now - this.lastGoodTime) / 1000 : 0;
-    return { lng: ll[0], lat: ll[1], bearing: this.bearing, progress: this.s, remaining: R.total - this.s, speed: this.v, deadReckoning: gap > 3 };
+    return { lng: ll[0], lat: ll[1], bearing: this.bearing, progress: this.s, remaining: R.total - this.s, speed: this.v, deadReckoning: gap > 3 || now < this.junkUntil };
 };
 
 function apply3DBuildingsLayer(map) {
+    if (S3D()) { try { S3D().dress(map); } catch (e) {} return; }
     try {
         if (!map || typeof map.getStyle !== 'function' || typeof map.addLayer !== 'function') return;
         if (map.getLayer('smd-3d-buildings')) return;
@@ -568,6 +683,17 @@ function ingest(pos) {
     sendFirebase(out);
 }
 
+// Heartbeat: in a dead zone the phone gets no GPS fixes, so nothing would be sent and the customer's
+// truck would freeze. Keep sending the truck's rolling spot on the line every 2 s until GPS comes back.
+setInterval(() => {
+    try {
+        if (!broadcasting() || !D || !D.engine || !D.engine.pose || typeof D.engine.output !== 'function') return;
+        if (gps.last && Date.now() - gps.last.t < 2500) return;
+        if (Date.now() - gps.lastSend < 1900) return;
+        sendFirebase(D.engine.output());
+    } catch (e) {}
+}, 1000);
+
 function sendFirebase(out) {
     const database = getDb();
     if (!out || !broadcasting() || !database) return;
@@ -595,6 +721,8 @@ function sendFirebase(out) {
     }).catch(() => {});
 }
 function smdSetPaused(hidden) {
+    // Native app with background GPS running: the phone keeps sending, so never show "paused".
+    if (gps.bgActive) return;
     try {
         const q = new URLSearchParams(window.location.search);
         if (q.get('view') === 'customer' || q.has('session')) return;
@@ -618,12 +746,104 @@ function setBadge(text, ok) {
         if (pill && targets.indexOf(pill) === -1) targets.push(pill);
     }
     targets.forEach((b) => {
-        b.textContent = text + ' \u00b7 ' + ENGINE_VERSION;
+        const mode = gps.mode === 'bg' ? ' \u00b7 BG ON' : (gps.mode === 'fg' ? ' \u00b7 BG OFF' : '');
+        b.textContent = text + ' \u00b7 ' + ENGINE_VERSION + mode;
         b.style.color = ok ? '#fbbf24' : '#f87171';
     });
 }
 
+// ---- Background GPS (installed Android/iPhone app only) ----
+// Keeps sending location with the screen off or the app in the background, with a small
+// "SeeMyDriver is sharing your location" notification. Works with either plugin:
+//   @capgo/background-geolocation (Capacitor 8: start/stop)
+//   @capacitor-community/background-geolocation (older: addWatcher/removeWatcher)
+function smdBgPlugin() {
+    try {
+        const C = window.Capacitor;
+        if (!C || typeof C.isNativePlatform !== 'function' || !C.isNativePlatform()) return null;
+        if (C.isPluginAvailable && !C.isPluginAvailable('BackgroundGeolocation')) return null;
+        if (typeof C.registerPlugin === 'function') return C.registerPlugin('BackgroundGeolocation');
+        return (C.Plugins && C.Plugins.BackgroundGeolocation) || null;
+    } catch (e) { return null; }
+}
+
+function smdBgFix(loc, err) {
+    if (err) {
+        console.warn('Background GPS error:', err);
+        if (err.code === 'NOT_AUTHORIZED') {
+            try { setBadge('Allow location in Settings', false); } catch (e) {}
+        }
+        return;
+    }
+    if (!loc || !isFinite(loc.latitude) || !isFinite(loc.longitude)) return;
+    ingest({
+        coords: {
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+            speed: (loc.speed != null && isFinite(loc.speed)) ? loc.speed : null,
+            heading: (loc.bearing != null && isFinite(loc.bearing)) ? loc.bearing : null,
+            accuracy: loc.accuracy || 0
+        },
+        timestamp: loc.time || Date.now()
+    });
+}
+
+const BG_OPTS = {
+    backgroundTitle: 'SeeMyDriver is sharing your location',
+    backgroundMessage: 'Your customer can see you on the way. Tap to open.',
+    requestPermissions: true,
+    stale: false,
+    distanceFilter: 0     // keep sending fixes while stopped, so the app knows you're stopped (not a dead zone)
+};
+
+// Always clear any leftover tracker first (from an ended trip or a crashed app), then start fresh.
+// If it still fails, try once more, and only then fall back to normal GPS.
 function watchGps() {
+    const BG = smdBgPlugin();
+    const kind = BG ? (typeof BG.start === 'function' ? 'start' : (typeof BG.addWatcher === 'function' ? 'watcher' : null)) : null;
+    if (!kind) { gps.mode = 'fg'; watchBrowserGps(); return; }
+    gps.bgPlugin = BG;
+    gps.bgKind = kind;          // set right away so End Broadcast can always stop it
+    gps.bgActive = true;        // minimizing during start-up must not mark the trip paused
+    gps.mode = 'bg-starting';
+    const clear = () => {
+        try {
+            if (kind === 'start' && typeof BG.stop === 'function') return Promise.resolve(BG.stop()).catch(() => {});
+            if (kind === 'watcher' && gps.bgId != null) return Promise.resolve(BG.removeWatcher({ id: gps.bgId })).catch(() => {});
+        } catch (e) {}
+        return Promise.resolve();
+    };
+    const begin = () => kind === 'start'
+        ? Promise.resolve(BG.start(BG_OPTS, smdBgFix))
+        : Promise.resolve(BG.addWatcher(BG_OPTS, smdBgFix)).then((id) => { gps.bgId = id; });
+    clear().then(begin)
+        .catch((e) => {
+            console.warn('Background GPS start failed, retrying:', e);
+            return new Promise((r) => setTimeout(r, 1500)).then(clear).then(begin);
+        })
+        .then(() => { if (gps.running) gps.mode = 'bg'; })
+        .catch((e) => {
+            console.warn('Background GPS unavailable, using normal GPS:', e);
+            gps.bgActive = false;
+            gps.mode = 'fg';
+            if (gps.running) watchBrowserGps();
+        });
+}
+
+function stopBackgroundGps() {
+    const BG = gps.bgPlugin, kind = gps.bgKind;
+    gps.bgActive = false;
+    gps.mode = null;
+    if (BG) {
+        try {
+            if (kind === 'start' && typeof BG.stop === 'function') Promise.resolve(BG.stop()).catch(() => {});
+            else if (kind === 'watcher' && gps.bgId != null) Promise.resolve(BG.removeWatcher({ id: gps.bgId })).catch(() => {});
+        } catch (e) {}
+    }
+    gps.bgId = null;
+}
+
+function watchBrowserGps() {
     if (!navigator.geolocation) return;
     if (gps.handle !== null) { try { navigator.geolocation.clearWatch(gps.handle); } catch (e) {} }
     gps.handle = navigator.geolocation.watchPosition(ingest, (geoErr) => { const msg = (geoErr && geoErr.code === 1) ? 'GPS permission denied' : ((geoErr && geoErr.code === 3) ? 'GPS timeout' : 'GPS unavailable'); console.warn('Geolocation error:', geoErr); try { setBadge(msg, false); } catch (e) {} }, {
@@ -645,6 +865,7 @@ window.startRealTimeTracking = function () {
 
 window.stopRealTimeTracking = function () {
     gps.running = false;
+    stopBackgroundGps();
     if (gps.handle !== null) {
         try { navigator.geolocation.clearWatch(gps.handle); } catch (e) {}
         gps.handle = null;
@@ -673,6 +894,7 @@ function createTruckElement() {
 }
 
 function createPinElement() {
+    if (S3D()) return S3D().pinElement('DROP-OFF');
     const el = document.createElement('div');
     el.textContent = '📍';
     el.style.cssText = 'font-size:28px;line-height:28px;';
@@ -749,7 +971,8 @@ function createTripEngine(map, opts) {
                 src.setData(data);
             } else if (typeof map.addSource === 'function' && typeof map.addLayer === 'function') {
                 map.addSource('smd-route-src', { type: 'geojson', data: data });
-                map.addLayer({
+                if (S3D()) S3D().routeLayers(map, 'smd-route-src', 'smd-route-line');
+                else map.addLayer({
                     id: 'smd-route-line', type: 'line', source: 'smd-route-src',
                     layout: { 'line-join': 'round', 'line-cap': 'round' },
                     paint: { 'line-color': '#2563eb', 'line-width': 6, 'line-opacity': 0.94 }
@@ -777,6 +1000,8 @@ function createTripEngine(map, opts) {
                 E.snapped = true;
                 E.lastLine = 0;
                 drawRoute(coords, 0);
+                E.routeCoords = coords;
+                if (S3D()) { try { S3D().plantTrees(map, coords, hint ? [hint.lng, hint.lat] : coords[0]); } catch (e) {} }
             } else {
                 E.routeRetryAt = performance.now() + 4000;
             }
@@ -809,24 +1034,49 @@ function createTripEngine(map, opts) {
     }
 
     function applyCameraFollow(lng, lat, bearing) {
+        if (E.drone) {
+            // drone camera owns the view while following; Fit Both / user release hands the map back
+            E.drone.flat = window.is3DMode === false;
+            if (E.follow && Date.now() >= (window.__smdFitLockUntil || 0)) E.drone.track({ lng: lng, lat: lat, bearing: bearing });
+            else E.drone.release();
+            return;
+        }
         if (!E.follow || !map) return;
         if (Date.now() < (window.__smdFitLockUntil || 0)) return;
         try {
-            const targetPitch = (window.is3DMode === false) ? 0 : ((opts && opts.camera && typeof opts.camera.pitch === 'number') ? opts.camera.pitch : 40);
-            const targetBearing = HEADING_UP ? bearing : ((opts && opts.camera && typeof opts.camera.bearing === 'number') ? opts.camera.bearing : 0);
-            if (typeof map.jumpTo === 'function') map.jumpTo({ center: [lng, lat], pitch: targetPitch, bearing: targetBearing });
+            const flat = window.is3DMode === false;
+            const targetPitch = flat ? 0 : ((opts && opts.camera && typeof opts.camera.pitch === 'number') ? opts.camera.pitch : CHASE_PITCH);
+            // drone-style chase camera: sits behind the vehicle and turns with the road (smoothly)
+            const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - (E.camT || now)) / 1000));
+            E.camT = now;
+            if (flat) E.camBrg = 0;
+            else if (E.camBrg == null) E.camBrg = bearing;
+            else E.camBrg = normDeg(E.camBrg + angleDiff(E.camBrg, bearing) * (1 - Math.exp(-dt / 0.9)));
+            const curPitch = map.getPitch ? map.getPitch() : targetPitch;
+            const pitchNow = curPitch + (targetPitch - curPitch) * (1 - Math.exp(-dt / 0.5));
+            // look a little ahead of the vehicle so the road in front is on screen
+            const lead = flat ? 0 : 22 * Math.pow(2, 17 - (map.getZoom ? map.getZoom() : 17));
+            const th = E.camBrg * Math.PI / 180;
+            const cLat = lat + Math.cos(th) * lead / 110574;
+            const cLng = lng + Math.sin(th) * lead / (Math.cos(lat * Math.PI / 180) * 111320);
+            if (typeof map.jumpTo === 'function') map.jumpTo({ center: [cLng, cLat], pitch: pitchNow, bearing: E.camBrg });
             else if (typeof map.setCenter === 'function') map.setCenter([lng, lat]);
         } catch (e) {}
     }
 
     function ensureMarker(pose) {
         if (E.marker || typeof mapboxgl === 'undefined' || !map) return;
-        E.marker = new mapboxgl.Marker({ element: createTruckElement(), rotationAlignment: 'map', pitchAlignment: 'map' })
-            .setLngLat([pose.lng, pose.lat]);
+        if (S3D() && !E.drone) {
+            E.drone = S3D().drone(map, { zoom: CHASE_ZOOM, pitch: CHASE_PITCH, onButton: () => { E.follow = true; window.__smdFitLockUntil = 0; } });
+            E.drone.button();
+        }
+        E.marker = S3D()
+            ? S3D().vehicleMarker(map, { kind: window.SMD_VEHICLE_KIND || 'monster', colors: window.SMD_VEHICLE_COLORS || null }).setLngLat([pose.lng, pose.lat])
+            : new mapboxgl.Marker({ element: createTruckElement(), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([pose.lng, pose.lat]);
         if (typeof E.marker.setRotation === 'function') E.marker.setRotation(pose.bearing);
         E.marker.addTo(map);
-        const cam = Object.assign({ center: [pose.lng, pose.lat], zoom: 16 }, (opts && opts.camera) || {});
-        if (HEADING_UP) cam.bearing = pose.bearing;
+        const cam = Object.assign({ center: [pose.lng, pose.lat], zoom: CHASE_ZOOM }, (opts && opts.camera) || {});
+        cam.bearing = pose.bearing; E.camBrg = pose.bearing;
         try { if (typeof map.jumpTo === 'function') map.jumpTo(cam); } catch (e) {}
     }
 
@@ -848,6 +1098,15 @@ function createTripEngine(map, opts) {
             pose = { lng: E.drawLng, lat: E.drawLat, bearing: E.preBearing, speed: E.speedMs };
         }
         if (!pose) return;
+        // on-screen glide: if the truck's spot ever jumps (re-route, confirmed jump), slide there instead of teleporting
+        if (E.vis) {
+            const jump = distM(E.vis[0], E.vis[1], pose.lng, pose.lat);
+            if (jump > 10 && jump < 3000) {
+                const k = 1 - Math.exp(-dt / 0.3);
+                E.vis = [E.vis[0] + (pose.lng - E.vis[0]) * k, E.vis[1] + (pose.lat - E.vis[1]) * k];
+            } else E.vis = [pose.lng, pose.lat];
+        } else E.vis = [pose.lng, pose.lat];
+        pose = Object.assign({}, pose, { lng: E.vis[0], lat: E.vis[1] });
         E.pose = pose;
         E.drawLng = pose.lng; E.drawLat = pose.lat;
 
@@ -857,6 +1116,7 @@ function createTripEngine(map, opts) {
             if (typeof E.marker.setRotation === 'function') E.marker.setRotation(pose.bearing);
         }
         updateLine(now);
+        if (S3D() && E.routeCoords) { try { S3D().keepTrees(map, E.routeCoords, [pose.lng, pose.lat]); } catch (e) {} }
         applyCameraFollow(pose.lng, pose.lat, pose.bearing);
     }
 
@@ -879,6 +1139,9 @@ function createTripEngine(map, opts) {
             acc: F.route ? 10 : Math.round(E.rawAcc)
         };
     }
+
+    E.output = function () { return output(); };
+    E.inDeadZone = function () { return !!(F.route && F.inDeadZone()); };
 
     E.feed = function (fix) {
         if (!E.running || !fix || !isFinite(fix.lat) || !isFinite(fix.lng)) return null;
@@ -959,10 +1222,12 @@ function createTripEngine(map, opts) {
 
     E.destroy = function () {
         E.running = false;
+        if (E.drone) { try { E.drone.destroy(); } catch (e) {} E.drone = null; }
         if (E.raf) { try { cancelAnimationFrame(E.raf); } catch (e) {} E.raf = 0; }
         if (E.marker) { try { E.marker.remove(); } catch (e) {} E.marker = null; }
         try {
             if (map) {
+                if (S3D()) S3D().removeRoute(map, 'smd-route-line');
                 if (map.getLayer && map.getLayer('smd-route-line')) map.removeLayer('smd-route-line');
                 if (map.getSource && map.getSource('smd-route-src')) map.removeSource('smd-route-src');
             }
@@ -998,9 +1263,10 @@ window.initDriverActiveMap = function () {
             container: box,
             style: LIGHT_STREETS_STYLE,
             center: dest ? [dest.lng, dest.lat] : [-95.3698, 29.7604],
-            zoom: 15.6, pitch: 40, bearing: 0, antialias: true
+            zoom: CHASE_ZOOM, pitch: CHASE_PITCH, bearing: 0, maxPitch: 70, antialias: true
         });
         try { window.soloMap = map; window.map = map; if (box) box._mapboxMap = map; } catch (e) {}
+        if (S3D()) S3D().dress(map);
 } catch (err) {
         console.error('initDriverActiveMap failed:', err);
         try { setBadge('Map error: ' + (err && err.message ? err.message : 'init failed'), false); } catch (e) {}
@@ -1012,18 +1278,18 @@ window.initDriverActiveMap = function () {
 
     ['dragstart', 'zoomstart', 'touchstart', 'wheel'].forEach(evt => {
         map.on(evt, () => {
-            if (D && D.engine) D.engine.follow = false;
+            if (D && D.engine && !D.engine.drone) D.engine.follow = false;
         });
     });
 
     if (dest) new mapboxgl.Marker({ element: createPinElement() }).setLngLat([dest.lng, dest.lat]).addTo(map);
 
-    const engine = createTripEngine(map, { dest: dest, camera: { pitch: 40, bearing: 0 } });
+    const engine = createTripEngine(map, { dest: dest, camera: { pitch: CHASE_PITCH } });
     D = {
         map: map,
         engine: engine,
         timer: setInterval(() => {
-            if (!gps.last || Date.now() - gps.last.t > 8000) setBadge('GPS: waiting for signal\u2026', false);
+            if (!gps.last || Date.now() - gps.last.t > 8000) setBadge(!engine.pose ? 'GPS: waiting for signal\u2026' : (engine.pose.speed > 0.5 ? 'No signal \u00b7 truck rolling on route' : 'Stopped \u00b7 holding position'), !!engine.pose);
         }, 2000),
         handleFix(fix) {
             const out = engine.feed(fix);
@@ -1031,7 +1297,7 @@ window.initDriverActiveMap = function () {
             if (out || (fix && isFinite(fix.lat) && isFinite(fix.lng))) {
                 const spd = $('driver-map-speed');
                 if (spd && out) spd.textContent = out.speedMph + ' mph';
-                setBadge(accVal > 0 ? ('GPS \u00b1' + accVal + ' m') : 'GPS LOCK', true);
+                setBadge(engine.inDeadZone() ? 'Weak signal \u00b7 holding the line' : (accVal > 0 ? ('GPS \u00b1' + accVal + ' m') : 'GPS LOCK'), true);
             }
             return out;
         }
@@ -1056,7 +1322,7 @@ window.toggleDriver3D = function () {
         if (btn) btn.textContent = window.is3DMode ? '\u{1F310} 3D: ON' : '\u{1F310} 3D: OFF';
         if (window.is3DMode) {
             try { if (typeof apply3DBuildingsLayer === 'function') apply3DBuildingsLayer(m); } catch (e) {}
-            m.easeTo({ pitch: 45, duration: 400 });
+            m.easeTo({ pitch: CHASE_PITCH, duration: 400 });
         } else {
             m.easeTo({ pitch: 0, bearing: 0, duration: 400 });
         }
@@ -1093,11 +1359,11 @@ function resolveDriverPos(m) {
 window.recenterDriverMap = function () {
     const m = resolveMobileMap();
     if (!m) return;
-    if (typeof D !== "undefined" && D && D.engine) D.engine.follow = true;
+    if (typeof D !== "undefined" && D && D.engine) { D.engine.follow = true; if (D.engine.drone) D.engine.drone.recenter(); }
     const pos = resolveDriverPos(m);
     if (typeof m.stop === "function") m.stop();
     if (pos) {
-        m.easeTo({ center: [pos.lng, pos.lat], zoom: 15.8, bearing: 0, pitch: (window.is3DMode === false) ? 0 : 40, duration: 450 });
+        m.easeTo({ center: [pos.lng, pos.lat], zoom: CHASE_ZOOM, pitch: (window.is3DMode === false) ? 0 : CHASE_PITCH, duration: 450 });
     }
 };
 
@@ -1114,7 +1380,7 @@ window.fitDriverMap = function () {
         bounds.extend([dest.lng, dest.lat]);
         m.fitBounds(bounds, { padding: { top: 70, bottom: 85, left: 55, right: 55 }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: 500 });
     } else if (pos) {
-        m.easeTo({ center: [pos.lng, pos.lat], zoom: 15.8, bearing: 0, pitch: (window.is3DMode === false) ? 0 : 40, duration: 450 });
+        m.easeTo({ center: [pos.lng, pos.lat], zoom: CHASE_ZOOM, pitch: (window.is3DMode === false) ? 0 : CHASE_PITCH, duration: 450 });
     } else if (dest) {
         m.easeTo({ center: [dest.lng, dest.lat], zoom: 15, bearing: 0, pitch: 0, duration: 450 });
     }
@@ -1222,7 +1488,8 @@ window.initCustomerMapLive = function () {
     let map;
     try {
         if (typeof mapboxgl !== 'undefined' && !mapboxgl.accessToken) { mapboxgl.accessToken = window.MAPBOX_TOKEN || 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg'; }
-        map = new mapboxgl.Map({ container: box, style: LIGHT_STREETS_STYLE, center: [-95.3698, 29.7604], zoom: 14, pitch: 40, bearing: 0, antialias: true });
+        map = new mapboxgl.Map({ container: box, style: LIGHT_STREETS_STYLE, center: [-95.3698, 29.7604], zoom: 14, pitch: CHASE_PITCH, bearing: 0, maxPitch: 70, antialias: true });
+        if (S3D()) S3D().dress(map);
     } catch (err) {
         return;
     }
@@ -1230,7 +1497,7 @@ window.initCustomerMapLive = function () {
 
     ['dragstart', 'zoomstart', 'touchstart', 'wheel'].forEach(evt => {
         map.on(evt, () => {
-            if (C && C.engine) C.engine.follow = false;
+            if (C && C.engine && !C.engine.drone) C.engine.follow = false;
         });
     });
 
@@ -1292,7 +1559,7 @@ window.initCustomerMapLive = function () {
         }
 
         if (data.timestamp !== me.lastTs) { me.lastTs = data.timestamp; me.lastChange = Date.now(); }
-        if (!me.engine) me.engine = createTripEngine(map, { dest: dest, camera: { pitch: 40, bearing: 0 } });
+        if (!me.engine) me.engine = createTripEngine(map, { dest: dest, camera: { pitch: CHASE_PITCH } });
         if (dest && typeof me.engine.setDest === 'function') me.engine.setDest(dest);
 
         me.paused = data.paused === true;
@@ -1563,20 +1830,19 @@ window.recenterCustomerMap = function () {
     const { map: m, drv, dst } = getCustomerMapAndPoints();
     if (!m || typeof m.easeTo !== 'function') return;
     window.__smdFitLockUntil = 0;
-    if (C && C.engine) C.engine.follow = true;
+    if (C && C.engine) { C.engine.follow = true; if (C.engine.drone) C.engine.drone.recenter(); }
     if (typeof m.stop === 'function') m.stop();
     const target = drv || dst;
     if (target) {
         m.easeTo({
             center: [target.lng, target.lat],
-            zoom: 15.8,
-            bearing: 0,
-            pitch: 40,
+            zoom: CHASE_ZOOM,
+            pitch: CHASE_PITCH,
             duration: 450,
             essential: true
         });
     } else {
-        m.easeTo({ zoom: 15.8, bearing: 0, pitch: 40, duration: 450, essential: true });
+        m.easeTo({ zoom: CHASE_ZOOM, pitch: CHASE_PITCH, duration: 450, essential: true });
     }
 };
 
@@ -1651,7 +1917,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btn) btn.textContent = window.is3DMode ? '\u{1F310} 3D: ON' : '\u{1F310} 3D: OFF';
         if (window.is3DMode) {
             try { if (typeof apply3DBuildingsLayer === 'function') apply3DBuildingsLayer(m); } catch (e) {}
-            m.easeTo({ pitch: 45, duration: 400 });
+            m.easeTo({ pitch: CHASE_PITCH, duration: 400 });
         } else {
             m.easeTo({ pitch: 0, bearing: 0, duration: 400 });
         }
@@ -1699,14 +1965,14 @@ window.recenterDriverMap = function () {
     userPanUntil = 0;
     const m = getActiveDriverMap();
     if (!m || typeof m.easeTo !== "function") return;
-    if (typeof D !== "undefined" && D && D.engine) D.engine.follow = true;
+    if (typeof D !== "undefined" && D && D.engine) { D.engine.follow = true; if (D.engine.drone) D.engine.drone.recenter(); }
     const pos = getActiveDriverPos(m);
     if (typeof m.stop === "function") m.stop();
     if (pos) {
         m.easeTo({
             center: [pos.lng, pos.lat],
-            zoom: 15.8,
-            pitch: (window.is3DMode === false) ? 0 : 40,
+            zoom: CHASE_ZOOM,
+            pitch: (window.is3DMode === false) ? 0 : CHASE_PITCH,
             duration: 450,
             essential: true
         });
@@ -1733,7 +1999,7 @@ window.fitDriverMap = function () {
             essential: true
         });
     } else if (pos && typeof m.easeTo === "function") {
-        m.easeTo({ center: [pos.lng, pos.lat], zoom: 15.8, pitch: (window.is3DMode === false) ? 0 : 40, duration: 450, essential: true });
+        m.easeTo({ center: [pos.lng, pos.lat], zoom: CHASE_ZOOM, pitch: (window.is3DMode === false) ? 0 : CHASE_PITCH, duration: 450, essential: true });
     } else if (dest && isFinite(Number(dest.lng)) && isFinite(Number(dest.lat)) && typeof m.easeTo === "function") {
         m.easeTo({ center: [Number(dest.lng), Number(dest.lat)], zoom: 15, pitch: 0, duration: 450, essential: true });
     }
@@ -1750,6 +2016,7 @@ setInterval(function smdKeepTruckInView() {
             ["dragstart", "touchstart"].forEach(function(ev) { m.on(ev, function() { userPanUntil = Date.now() + 4500; }); });
             m.on("zoomstart", function() { userPanUntil = Date.now() + 3000; });
         }
+        if (typeof D !== "undefined" && D && D.engine && D.engine.drone && D.engine.follow) return; // drone has it
         const following = !(typeof D !== "undefined" && D && D.engine && D.engine.follow === false);
         if (!following || now < userPanUntil) return;
         const pos = getActiveDriverPos(m);
@@ -1768,12 +2035,11 @@ setInterval(function smdKeepTruckInView() {
         if (now - lastFollowCamAt < 500) return;
         lastFollowCamAt = now;
         const curZoom = typeof m.getZoom === "function" ? m.getZoom() : 15.8;
-        const targetZoom = curZoom < 14.5 ? 15.8 : curZoom;
+        const targetZoom = curZoom < 14.5 ? CHASE_ZOOM : curZoom;
         m.easeTo({
             center: [pos.lng, pos.lat],
             zoom: targetZoom,
-            bearing: 0,
-            pitch: (window.is3DMode === false) ? 0 : 40,
+            pitch: (window.is3DMode === false) ? 0 : CHASE_PITCH,
             duration: 400,
             essential: true
         });
