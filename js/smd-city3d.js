@@ -38,6 +38,11 @@ const BLD_SCALE = 1.15;
 const BLD_H = ['*', BLD_SCALE, ['coalesce', ['get', 'render_height'], 6]];
 const BLD_B = ['*', BLD_SCALE, ['coalesce', ['get', 'render_min_height'], 0]];
 const TOWER = ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#efe7da', 18, '#e2d5c1', 40, '#d3d9e0', 90, '#9dbad6', 170, '#6893bf', 280, '#41709f'];
+// lighter roof colour for the thin cap on top of each building, so roofs read clearly from the drone
+const ROOF = ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#fbf8f2', 18, '#f3ece0', 40, '#eef2f6', 90, '#cfe0ef', 170, '#a9c6e2', 280, '#86a9cc'];
+// buildings rise up out of the ground as you zoom into the city (flat at z13, full height by z14.8)
+const GROW = (e) => ['interpolate', ['linear'], ['zoom'], 13, 0, 14.8, e];
+const BLD_H_G = GROW(BLD_H), BLD_B_G = GROW(BLD_B);
 
 function vectorSource(map) {
     try { const s = map.getStyle().sources; return Object.keys(s).find((k) => s[k].type === 'vector') || null; } catch (e) { return null; }
@@ -58,11 +63,13 @@ function dressNow(map) {
             if (l.type === 'fill-extrusion') {
                 BLD.push(l.id);
                 map.setPaintProperty(l.id, 'fill-extrusion-color', TOWER);
-                map.setPaintProperty(l.id, 'fill-extrusion-height', BLD_H);
-                map.setPaintProperty(l.id, 'fill-extrusion-base', BLD_B);
+                map.setPaintProperty(l.id, 'fill-extrusion-height', BLD_H_G);
+                map.setPaintProperty(l.id, 'fill-extrusion-base', BLD_B_G);
                 map.setPaintProperty(l.id, 'fill-extrusion-opacity', 1);
                 try { map.setPaintProperty(l.id, 'fill-extrusion-vertical-gradient', true); } catch (e) {}
                 map.setLayerZoomRange(l.id, 13, 24);
+            } else if (l.type === 'symbol' && l.layout && l.layout['icon-image'] != null && !/^smd/.test(id)) {
+                map.setLayoutProperty(l.id, 'visibility', 'none');
             } else if (l.type === 'background') {
                 map.setPaintProperty(l.id, 'background-color', '#ebe6dc');
             } else if (l.type === 'fill') {
@@ -76,19 +83,55 @@ function dressNow(map) {
     if (!BLD.length && src) {
         try {
             map.addLayer({ id: 'smd3d-buildings', type: 'fill-extrusion', source: src, 'source-layer': 'building', minzoom: 13,
-                paint: { 'fill-extrusion-color': TOWER, 'fill-extrusion-height': BLD_H, 'fill-extrusion-base': BLD_B, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true } });
+                paint: { 'fill-extrusion-color': TOWER, 'fill-extrusion-height': BLD_H_G, 'fill-extrusion-base': BLD_B_G, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true } });
             BLD.push('smd3d-buildings');
         } catch (e) {}
     }
+    // ROOF CAPS: a thin lighter slab on top of every building (shows once you're down in the city)
+    try {
+        const own = style.layers.find((l) => l.id === BLD[0]);
+        const capSrc = own ? own.source : (BLD[0] === 'smd3d-buildings' ? src : null);
+        if (capSrc && !map.getLayer('smd3d-roofs')) {
+            const cap = { id: 'smd3d-roofs', type: 'fill-extrusion', source: capSrc, 'source-layer': (own && own['source-layer']) || 'building', minzoom: 15,
+                paint: { 'fill-extrusion-color': ROOF, 'fill-extrusion-base': BLD_H, 'fill-extrusion-height': ['+', BLD_H, 0.8], 'fill-extrusion-opacity': 1 } };
+            if (own && own.filter) cap.filter = own.filter;
+            map.addLayer(cap);
+            BLD.push('smd3d-roofs');
+        }
+    } catch (e) {}
     map.__smdBLD = BLD;
     try { map.setLight({ anchor: 'map', color: '#fff3df', intensity: 0.42, position: [1.3, 215, 38] }); } catch (e) {}
     try { map.setSky({ 'sky-color': '#6fb3f2', 'horizon-color': '#f4e6cf', 'sky-horizon-blend': 0.55, 'horizon-fog-blend': 0.6, 'fog-color': '#e6ecf3', 'fog-ground-blend': 0.75 }); } catch (e) {}
+    if (map.__smdCine) applyCine(map);
+}
+// MAP CREDIT: the OpenStreetMap / OpenFreeMap credit has to stay on the map (free license),
+// but it can be a small "i" button that only opens when tapped. Put it up top under the +/- zoom
+// buttons so it never sits under the app's own buttons.
+function compactCredit(map) {
+    if (!map || map.__smdCredit) return;
+    try {
+        const lib = window.maplibregl || window.mapboxgl;
+        const AC = lib && lib.AttributionControl;
+        if (!AC) return;
+        const old = (map._controls || []).find((c) => c instanceof AC);
+        if (old) map.removeControl(old);
+        else if (map.getContainer().querySelector('.maplibregl-ctrl-attrib')) return; // can't find it safely, leave it
+        map.addControl(new AC({ compact: true }), 'top-right');
+        map.__smdCredit = true;
+        const fold = () => {
+            const a = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+            if (a) { a.removeAttribute('open'); a.classList.remove('maplibregl-compact-show'); }
+        };
+        fold(); setTimeout(fold, 60); setTimeout(fold, 600);
+        map.once('load', fold); map.once('idle', fold);
+    } catch (e) {}
 }
 function dress(map) {
     if (!map) return;
     const go = () => dressNow(map);
     try { go(); } catch (e) {}
     try { map.on('load', go); map.on('style.load', () => { map.__smdDressed = false; go(); }); } catch (e) {}
+    compactCredit(map);
 }
 
 // ---------- gold route line (under the buildings, so they hide it like real life) ----------
@@ -388,7 +431,7 @@ function fleetOf(map) {
         F.list.forEach((v) => {
             if (!v.cur) return;
             const K = KINDS[v.kind], pal = v.pal, km = K.kmin || 2.6;
-            const k = Math.min(60, Math.max(km, km * zk));
+            const k = Math.min(60, Math.max(km, km * zk)) * (v.scale || 1);
             K.parts.forEach(([f, r, l, w, b, h, c]) => fs.push(feat(box(offsetLL(v.cur, v.brg, f * k, r * k), v.brg, l * k, w * k), pal[c] || '#333', b * k, h * k)));
             sh.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: box(offsetLL(v.cur, v.brg, -0.3 * k, 0.25 * k), v.brg, K.len * k * 1.04, (K.wid || 2.2) * k) } });
             v.k = k;
@@ -411,7 +454,7 @@ function vehicleMarker(map, opts) {
     const F = fleetOf(map);
     const kind = KINDS[opts.kind] ? opts.kind : 'monster';
     const v = {
-        id: ++vid, kind: kind, pal: Object.assign({}, PALETTES[kind], opts.colors || {}, (opts.colors && opts.colors.accent && !opts.colors.rim) ? { rim: opts.colors.accent } : {}),
+        id: ++vid, kind: kind, scale: Number(opts.scale) || 1, pal: Object.assign({}, PALETTES[kind], opts.colors || {}, (opts.colors && opts.colors.accent && !opts.colors.rim) ? { rim: opts.colors.accent } : {}),
         target: null, cur: null, brg: 0, fixedBrg: null, glide: !!opts.glide, tag: opts.tag || null, k: 2.6, moved: true,
         step(dt) {
             if (!this.target) return false;
@@ -549,11 +592,17 @@ function drone(map, opts) {
         track(pos) {
             if (!pos || !isFinite(pos.lng) || !isFinite(pos.lat)) return api;
             D.target = { lng: Number(pos.lng), lat: Number(pos.lat), bearing: isFinite(pos.bearing) ? Number(pos.bearing) : (D.target ? D.target.bearing : 0) };
-            if (!D.following) { D.following = true; if (D.started) takeZoom(); D.started = true; interactive(false); if (api.btn) api.btn.style.opacity = '1'; }
+            if (!D.following) {
+                D.following = true;
+                if (D.started && !D.keepZoom) takeZoom(); // after Recenter / DRONE button: keep the close-up height instead
+                D.keepZoom = false; D.started = true; interactive(false);
+                if (api.btn) api.btn.style.opacity = '1';
+                if (D.tourPending) { D.tourPending = false; D.tour = { t0: performance.now(), dur: 15000 }; }
+            }
             return api;
         },
         release() { if (D.following) { D.following = false; D.tour = null; ptrs.clear(); interactive(true); if (api.btn) api.btn.style.opacity = '.55'; } return api; },
-        recenter(z) { D.offset = 0; D.pitch = BASE_P; D.zoom = z || BASE_Z; D.tour = null; return api; },
+        recenter(z) { D.offset = 0; D.pitch = BASE_P; D.zoom = z || BASE_Z; D.tour = null; D.keepZoom = true; return api; },
         setZoom(z) { setZ(z); return api; },
         zoomBy(dz) { setZ(D.zoom + dz); return api; },
         tour() { if (!D.following) return api; D.tour = { t0: performance.now(), dur: 15000 }; return api; },
@@ -566,7 +615,12 @@ function drone(map, opts) {
             b.type = 'button';
             b.textContent = '\u{1F681} DRONE';
             b.style.cssText = 'position:absolute;z-index:40;right:52px;bottom:14px;background:#000;color:#fbbf24;border:1.5px solid #fbbf24;border-radius:12px;padding:8px 12px;font:900 12px/1 system-ui,sans-serif;letter-spacing:.04em;box-shadow:0 6px 16px rgba(0,0,0,.5);cursor:pointer;touch-action:manipulation;' + (css || '');
-            const go = (e) => { e.preventDefault(); e.stopPropagation(); if (opts.onButton) opts.onButton(); api.tour(); };
+            const go = (e) => {
+                e.preventDefault(); e.stopPropagation();
+                if (opts.onButton) opts.onButton();
+                api.recenter();                                   // land back down behind the truck...
+                if (D.following) api.tour(); else D.tourPending = true; // ...then climb, circle and come back down
+            };
             b.addEventListener('click', go);
             host.appendChild(b);
             api.btn = b;
@@ -586,6 +640,198 @@ function drone(map, opts) {
     return api;
 }
 
+
+// ==========================================================
+// CINEMATIC LOOK (landing page + sales demos)
+//  sunset sky, low golden sun, lit windows on the buildings, street lamps + traffic lights,
+//  a lit billboard, and headlight beams on the road in front of the truck
+// ==========================================================
+function windowImage(kind) {
+    const W = 64, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    if (kind === 'glass') {
+        const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#7fa9d6'); gr.addColorStop(1, '#3a6596');
+        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+            const lit = ((x * 7 + y * 13) % 5) === 0;
+            g.fillStyle = lit ? '#ffd27a' : 'rgba(16,30,54,.82)';
+            g.fillRect(x * 16 + 2, y * 16 + 3, 12, 10);
+            if (!lit) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x * 16 + 2, y * 16 + 3, 12, 2); }
+        }
+        g.fillStyle = 'rgba(255,255,255,.22)'; for (let y = 0; y < 4; y++) g.fillRect(0, y * 16 + 15, W, 1);
+    } else {
+        g.fillStyle = '#eadfca'; g.fillRect(0, 0, W, H);
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+            const lit = ((x * 5 + y * 3) % 4) === 0;
+            g.fillStyle = lit ? '#ffc96a' : '#43566d';
+            g.fillRect(x * 16 + 4, y * 16 + 4, 8, 9);
+            g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x * 16 + 3, y * 16 + 13, 10, 1.5);
+        }
+    }
+    return g.getImageData(0, 0, W, H);
+}
+const WIN_PAT = ['case', ['>=', ['coalesce', ['get', 'render_height'], 6], 28], 'smd-win-glass', 'smd-win-stone'];
+const DUSK_TOWER = ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#c9b49a', 25, '#b8a58e', 60, '#8fa7c4', 150, '#6b8fbd', 280, '#4b74a6'];
+function duskGround(map) {
+    let style; try { style = map.getStyle(); } catch (e) { return; }
+    (style.layers || []).forEach((l) => {
+        const id = String(l.id).toLowerCase();
+        if (/^smd/.test(id)) return;
+        try {
+            if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#2e2a28');
+            else if (l.type === 'fill') {
+                if (/water/.test(id)) map.setPaintProperty(l.id, 'fill-color', '#24435f');
+                else if (/park|grass|garden|meadow|pitch|golf|recreation|wood|forest|scrub|landcover|cemetery/.test(id)) map.setPaintProperty(l.id, 'fill-color', '#3d5634');
+                else map.setPaintProperty(l.id, 'fill-color', '#37322f');
+            } else if (l.type === 'line' && /road|highway|street|motorway|trunk|primary|secondary|tertiary|minor|service|bridge|tunnel|path/.test(id)) {
+                map.setPaintProperty(l.id, 'line-color', /casing|outline/.test(id) ? '#1e1c1d' : '#56535a');
+            } else if (l.type === 'symbol') {
+                try { map.setPaintProperty(l.id, 'text-color', '#e8dccb'); map.setPaintProperty(l.id, 'text-halo-color', 'rgba(0,0,0,.65)'); } catch (e) {}
+            }
+        } catch (e) {}
+    });
+}
+function applyCine(map) {
+    duskGround(map);
+    try { buildingLayers(map).forEach((id) => { if (id !== 'smd3d-roofs' && map.getLayer(id)) map.setPaintProperty(id, 'fill-extrusion-color', DUSK_TOWER); }); } catch (e) {}
+    try { map.setSky({ 'sky-color': '#34407e', 'horizon-color': '#ff9a52', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.5, 'fog-color': '#f6b47c', 'fog-ground-blend': 0.6 }); } catch (e) {}
+    try { map.setLight({ anchor: 'map', color: '#ffbf80', intensity: 0.62, position: [1.3, 250, 70] }); } catch (e) {}
+    try {
+        if (!map.hasImage('smd-win-glass')) map.addImage('smd-win-glass', windowImage('glass'), { pixelRatio: 2 });
+        if (!map.hasImage('smd-win-stone')) map.addImage('smd-win-stone', windowImage('stone'), { pixelRatio: 2 });
+        buildingLayers(map).forEach((id) => { if (id !== 'smd3d-roofs' && map.getLayer(id)) map.setPaintProperty(id, 'fill-extrusion-pattern', WIN_PAT); });
+    } catch (e) {}
+}
+function cinematic(map) {
+    if (!map) return;
+    map.__smdCine = true;
+    const go = () => { dressNow(map); applyCine(map); };
+    try { go(); } catch (e) {}
+    try { map.on('load', go); map.on('styleimagemissing', () => {}); } catch (e) {}
+}
+
+// geojson + layer helper (props sit under the buildings layer so buildings hide them like real life)
+function propLayer(map, id, type, paint) {
+    if (map.getSource(id)) return map.getSource(id);
+    const before = type === 'fill-extrusion' ? undefined : buildingLayers(map).find((x) => map.getLayer(x));
+    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: id, type: type, source: id, paint: paint }, before);
+    return map.getSource(id);
+}
+
+// street lamps every ~48 m (alternating sides) + traffic lights wherever the route turns
+function streetProps(map, coords, opts) {
+    if (!map || !coords || coords.length < 2) return;
+    opts = opts || {};
+    const S = opts.scale || 1.6, side = (opts.side || 13) * 1;
+    const o = coords[0];
+    const pts = coords.map((c) => toXY(c, o)), cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const L = cum[cum.length - 1];
+    const at = (m) => { m = Math.max(0, Math.min(L, m)); let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= m) lo = mid; else hi = mid; } const t = (m - cum[lo]) / ((cum[hi] - cum[lo]) || 1); return toLL([pts[lo][0] + (pts[hi][0] - pts[lo][0]) * t, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * t], o); };
+    const brgAt = (m) => bearing(at(m - 4), at(m + 4));
+    const solid = [], glow = [];
+    let k = 0;
+    for (let m = 20; m < L && k < 900; m += 48, k++) {
+        const b = brgAt(m), dir = (k % 2) ? 1 : -1, base = offsetLL(at(m), b, 0, dir * side);
+        solid.push(feat(box(base, b, 0.35 * S, 0.35 * S), '#2b2f38', 0, 7.5 * S));                                       // pole
+        solid.push(feat(box(offsetLL(base, b, 0, -dir * 1.2 * S), b, 0.5 * S, 2.6 * S), '#2b2f38', 7.2 * S, 7.6 * S));    // arm
+        solid.push(feat(box(offsetLL(base, b, 0, -dir * 2.3 * S), b, 0.9 * S, 0.7 * S), '#fff1b0', 6.9 * S, 7.3 * S));   // lamp
+        glow.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: poly(offsetLL(base, b, 0, -dir * 3 * S), 5.5 * S, 16, 0) } });
+    }
+    // traffic lights at turns
+    let lastTL = -999;
+    for (let m = 30; m < L; m += 6) {
+        const turn = Math.abs(((brgAt(m + 12) - brgAt(m - 12) + 540) % 360) - 180);
+        if (turn < 35 || m - lastTL < 120) continue;
+        lastTL = m;
+        const b = brgAt(m - 14), base = offsetLL(at(m - 14), b, 0, side);
+        solid.push(feat(box(base, b, 0.4 * S, 0.4 * S), '#1f2329', 0, 6.4 * S));
+        solid.push(feat(box(offsetLL(base, b, 0, -2.2 * S), b, 0.4 * S, 4.4 * S), '#1f2329', 6.2 * S, 6.6 * S));
+        const head = offsetLL(base, b, -0.2 * S, -4 * S);
+        solid.push(feat(box(head, b, 0.7 * S, 0.8 * S), '#111317', 4.0 * S, 6.2 * S));
+        solid.push(feat(box(offsetLL(head, b, -0.38 * S, 0), b, 0.08 * S, 0.5 * S), '#ef4444', 5.5 * S, 6.0 * S));
+        solid.push(feat(box(offsetLL(head, b, -0.38 * S, 0), b, 0.08 * S, 0.5 * S), '#f59e0b', 4.85 * S, 5.35 * S));
+        solid.push(feat(box(offsetLL(head, b, -0.38 * S, 0), b, 0.08 * S, 0.5 * S), '#22c55e', 4.2 * S, 4.7 * S));
+    }
+    try {
+        propLayer(map, 'smd3d-lamp-glow', 'fill', { 'fill-color': '#ffd27a', 'fill-opacity': 0.22 }).setData({ type: 'FeatureCollection', features: glow });
+        propLayer(map, 'smd3d-props', 'fill-extrusion', EXTRUDE).setData({ type: 'FeatureCollection', features: solid });
+    } catch (e) {}
+}
+
+// headlight beams: a bright cone on the road in front of the vehicle, follows it every frame
+function headlights(map, veh) {
+    if (!map || !veh) return;
+    let src = null;
+    const draw = () => {
+        try {
+            if (!veh.cur) return;
+            const key = veh.cur[0].toFixed(7) + ',' + veh.cur[1].toFixed(7) + ',' + Math.round(veh.brg) + ',' + (veh.k || 0).toFixed(2);
+            if (key === veh.__beamKey) return; // only redraw when the truck actually moved
+            veh.__beamKey = key;
+            if (!src) src = propLayer(map, 'smd3d-beams', 'fill', { 'fill-color': '#fff3c4', 'fill-opacity': ['get', 'o'] });
+            const K = KINDS[veh.kind], k = veh.k || 2, b = veh.brg;
+            const front = offsetLL(veh.cur, b, (K.len / 2) * k, 0);
+            const cone = (len, nearW, farW, o) => {
+                const a = offsetLL(front, b, 0, -nearW), c = offsetLL(front, b, 0, nearW);
+                const d = offsetLL(front, b, len, farW), e = offsetLL(front, b, len, -farW);
+                return { type: 'Feature', properties: { o: o }, geometry: { type: 'Polygon', coordinates: [[a, c, d, e, a]] } };
+            };
+            src.setData({ type: 'FeatureCollection', features: [
+                cone(16 * k, 0.8 * k, 4.6 * k, 0.22),
+                cone(10 * k, 0.7 * k, 3.0 * k, 0.3),
+                cone(5 * k, 0.6 * k, 1.7 * k, 0.42)
+            ] });
+        } catch (e) {}
+    };
+    map.on('render', draw);
+}
+
+// lit billboard on two poles; the sign itself is an HTML panel that scales with distance
+function billboard(map, text, sub) {
+    if (!map || typeof mapboxgl === 'undefined') return null;
+    const el = document.createElement('div');
+    el.style.cssText = 'pointer-events:none;transform-origin:50% 100%;';
+    el.innerHTML = '<div style="width:240px;padding:14px 16px 12px;border-radius:8px;background:linear-gradient(180deg,#14161d,#090a0e);border:3px solid #fbbf24;box-shadow:0 0 24px rgba(251,191,36,.55),0 0 70px rgba(251,191,36,.25);text-align:center;font-family:system-ui,sans-serif">' +
+        '<div style="display:flex;justify-content:space-between;margin:-24px 6px 8px">' + '<i style="width:10px;height:10px;border-radius:50%;background:#fff1b0;box-shadow:0 0 12px #ffd27a"></i>'.repeat(4) + '</div>' +
+        '<div style="font:900 34px/1 system-ui,sans-serif;letter-spacing:.04em;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.75),0 0 30px rgba(251,191,36,.6)">' + text + '</div>' +
+        (sub ? '<div style="margin-top:6px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.3em;color:#fbbf24">' + sub + '</div>' : '') + '</div>';
+    const mk = new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([0, 0]).addTo(map);
+    let pos = null, brg = 0, src = null;
+    const H = 16; // metres to the bottom of the sign
+    const api = {
+        place(p, b) {
+            pos = p; brg = b || 0;
+            mk.setLngLat(p);
+            try {
+                if (!src) src = propLayer(map, 'smd3d-billboard', 'fill-extrusion', EXTRUDE);
+                src.setData({ type: 'FeatureCollection', features: [
+                    feat(box(offsetLL(p, brg, 0, -5), brg, 0.7, 0.7), '#23262e', 0, H),
+                    feat(box(offsetLL(p, brg, 0, 5), brg, 0.7, 0.7), '#23262e', 0, H),
+                    feat(box(p, brg, 0.5, 12), '#23262e', H - 1.2, H - 0.6)
+                ] });
+            } catch (e) {}
+            return api;
+        },
+        get pos() { return pos; }
+    };
+    map.on('render', () => {
+        if (!pos) { el.style.display = 'none'; return; }
+        try {
+            const th = rad(map.getBearing() + 90), q = toLL([Math.sin(th) * 10, Math.cos(th) * 10], pos);
+            const A = map.project(pos), B = map.project(q), ppm = Math.hypot(B.x - A.x, B.y - A.y) / 10;
+            const c = map.getCanvas(), onScreen = A.x > -300 && A.y > -300 && A.x < c.clientWidth + 300 && A.y < c.clientHeight + 300;
+            const sc = Math.max(0.12, Math.min(1.6, (14 * ppm) / 240));
+            el.style.display = onScreen && ppm > 0.4 ? 'block' : 'none';
+            mk.setOffset([0, -(H * ppm * Math.max(0.45, Math.sin(rad(map.getPitch()))))]);
+            el.firstChild.style.transform = 'scale(' + sc.toFixed(3) + ')';
+            el.firstChild.style.transformOrigin = '50% 100%';
+        } catch (e) {}
+    });
+    return api;
+}
+
 // Gold drop-off pin (HTML element for a map Marker)
 function pinElement(label) {
     const el = document.createElement('div');
@@ -595,5 +841,6 @@ function pinElement(label) {
     return el;
 }
 
-window.SMD3D = { STYLE, dress, routeLayers, removeRoute, plantTrees, keepTrees, vehicleMarker, pinElement, drone, KINDS, PALETTES };
+window.SMD3D = { STYLE, dress, routeLayers, removeRoute, plantTrees, keepTrees, vehicleMarker, pinElement, drone, KINDS, PALETTES,
+    cinematic, streetProps, headlights, billboard, offset: offsetLL, bearing };
 })();

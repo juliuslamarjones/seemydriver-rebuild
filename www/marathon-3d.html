@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Marathon Live 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--bg:#2b2f36;--panel:#ffffff;--line:#e2e6ec;--ink:#14171c;--mute:#6b7380;--hot:#ff4f2e;--gold:#e8a400;--head:#f3f5f8;--headmute:#aab2bd;--edge:#3e444d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Barlow",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding:16px max(3vw,12px) 24px}
+
+.top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center;margin-bottom:14px}
+.hero{width:132px;height:104px;border-radius:18px;background:linear-gradient(180deg,#3b4048,#31353d);position:relative;overflow:hidden;border:1px solid var(--edge)}
+.hero .rn{position:absolute;left:28px;top:4px;width:76px;height:100px}
+.ground{position:absolute;left:0;right:0;bottom:12px;height:3px;background:repeating-linear-gradient(90deg,#ff4f2e88 0 18px,transparent 18px 34px);animation:road .5s linear infinite}
+@keyframes road{to{background-position:-34px 0}}
+.live{display:inline-flex;align-items:center;gap:6px;color:var(--hot);font-weight:700;font-size:14px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--hot);animation:ping 1.6s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 #ff4f2eaa}70%{box-shadow:0 0 0 9px #ff4f2e00}100%{box-shadow:0 0 0 0 #ff4f2e00}}
+h1{margin:2px 0 0;font:800 clamp(32px,4.4vw,48px)/1.02 "Barlow Condensed",sans-serif;color:var(--head)}
+.sub{color:var(--headmute);font-size:15px}
+.clock{text-align:right}
+.clock b{display:block;font:700 clamp(30px,4vw,44px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;color:var(--head)}
+.clock span{color:var(--headmute);font-size:13px}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+.stage{position:relative;height:clamp(560px,74vh,760px);border-radius:22px;overflow:hidden;border:1px solid var(--edge);background:#3a3f47}
+.count{position:absolute;inset:0;display:grid;place-items:center;z-index:5;pointer-events:none;font:800 clamp(90px,16vw,180px)/1 "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 6px 30px #000a}
+.count span{animation:pop .95s ease-out both}
+@keyframes pop{0%{transform:scale(1.6);opacity:0}25%{transform:scale(1);opacity:1}80%{opacity:1}100%{transform:scale(.92);opacity:0}}
+.toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;background:#14171cee;color:#fff;padding:9px 14px;border-radius:12px;font-size:13px;font-weight:600;width:max-content;max-width:calc(100% - 24px);display:none;user-select:all}
+.toast.show{display:block}
+.idle .rw svg *{animation-play-state:paused!important}
+#map{position:absolute;inset:0}
+.maplibregl-ctrl-attrib{font-size:11px}
+.ctrls{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:8px;z-index:3}
+.ctrls button,.chip{background:#ffffffee;color:var(--ink);border:1px solid #d5dbe3;border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;font-weight:700;font-size:14px;box-shadow:0 4px 14px #0001}
+.ctrls button.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.chip{position:absolute;top:12px;left:12px;z-index:3}
+.loading{position:absolute;inset:0;display:grid;place-items:center;z-index:2;color:var(--headmute);font-weight:600;pointer-events:none}
+
+.card{position:absolute;left:12px;bottom:28px;z-index:4;width:min(600px,calc(100% - 24px));background:#ffffffee;border:1px solid #dde2e9;border-radius:18px;padding:12px;backdrop-filter:blur(8px);box-shadow:0 18px 40px #0002}
+.card.hide{display:none}
+.chead{display:flex;align-items:center;gap:10px}
+.chead .x{margin-left:auto}
+.av{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font:800 19px "Barlow Condensed",sans-serif;color:#fff;flex:none;text-shadow:0 1px 2px #0005}
+.cname{font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.cmeta{color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.follow{margin-left:auto;padding:0 16px;min-height:44px;border-radius:12px;border:0;font-weight:700;background:#eef1f5;color:var(--ink);white-space:nowrap}
+.follow.on{background:var(--hot);color:#fff}
+.x{background:#eef1f5;border:0;color:var(--ink);width:44px;height:44px;border-radius:12px;font-size:20px;flex:none}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.stats div{background:#f3f5f8;border-radius:12px;padding:7px 10px}
+.stats small{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats b{font:700 22px/1.15 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.board{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:14px;display:flex;flex-direction:column}
+.board h2{margin:0 0 8px;font:700 24px/1.1 "Barlow Condensed",sans-serif;display:flex;justify-content:space-between;align-items:baseline}
+.board h2 span{font:600 13px "Barlow",sans-serif;color:var(--mute)}
+.row{display:grid;grid-template-columns:28px 10px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink);border-radius:14px;padding:9px 10px;min-height:52px}
+.row:hover{background:#f3f5f8}
+.row.sel{background:#fff1ee;border-color:#ff4f2e66}
+.pos{font:800 20px "Barlow Condensed",sans-serif;color:var(--mute);text-align:center}
+.row:first-child .pos{color:var(--gold)}
+.dot{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px #0002}
+.nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm small{display:block;color:var(--mute);font-weight:600;font-size:13px}
+.rt{text-align:right;font:700 18px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rt small{display:block;color:var(--mute);font:600 13px "Barlow",sans-serif}
+.foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);color:var(--mute);font-size:13px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.foot b{color:var(--hot)}
+
+/* runner marker */
+.rw{position:absolute;top:0;left:0;width:var(--rs,58px);height:calc(var(--rs,58px) * 1.38);cursor:pointer;transition:opacity .12s}
+.rw .spr{clip-path:inset(0 0 var(--hide,0%) 0)}
+.rw.gone{opacity:0;pointer-events:none}
+.mile,.arch{transition:opacity .2s}
+.rw .spr{position:absolute;inset:0;filter:drop-shadow(0 1px 1.5px #0005)}
+.rw .spr svg{position:absolute;inset:0;width:100%;height:100%;display:none}
+.spr.v-side .s-side,.spr.v-front .s-front,.spr.v-back .s-back{display:block}
+.spr.left .s-side{transform:scaleX(-1)}
+.pill{position:absolute;left:50%;top:-13px;transform:translateX(-50%);background:#14171cdd;color:#fff;border:1.5px solid var(--c);border-radius:7px;padding:0 4px;font:800 11px/13px "Barlow Condensed",sans-serif;white-space:nowrap}
+.halo{position:absolute;left:50%;bottom:-4px;width:calc(var(--rs,58px) * 1.6 + 14px);height:calc(var(--rs,58px) * .55 + 6px);transform:translateX(-50%);border-radius:50%;background:var(--c);opacity:0;pointer-events:none}
+.rw.sel .halo{animation:halo 1.4s ease-out infinite}
+@keyframes halo{0%{transform:translateX(-50%) scale(.5);opacity:.7}100%{transform:translateX(-50%) scale(1.8);opacity:0}}
+.mile{background:#fff;border:3px solid var(--hot);color:#111;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font:800 12px "Barlow Condensed",sans-serif;box-shadow:0 3px 8px #0003}
+.arch{display:flex;flex-direction:column;align-items:center;gap:2px}
+.arch .flag{width:70px;height:14px;border:2px solid #111;background:repeating-conic-gradient(#111 0 25%,#fff 0 50%) 0 0/10px 10px;border-radius:3px}
+.arch span{background:#111;color:#fff;font:700 12px "Barlow Condensed",sans-serif;padding:1px 8px;border-radius:6px}
+
+/* side-view sprite */
+.rn *{transform-box:view-box}
+.rn .thigh{transform-origin:30px 41px;animation:thigh var(--cad) linear infinite}
+.rn .shin{transform-origin:30px 55px;animation:shin var(--cad) linear infinite}
+.rn .uarm{transform-origin:34.5px 26px;animation:uarm var(--cad) ease-in-out infinite}
+.rn .farm{transform-origin:34.5px 36px;animation:farm var(--cad) ease-in-out infinite}
+.rn .back .thigh,.rn .back .shin,.rn .back .uarm,.rn .back .farm{animation-delay:calc(var(--cad) * -.5)}
+.rn .bob{animation:bob calc(var(--cad) / 2) ease-in-out infinite}
+.rn .shad{transform-origin:31px 72.5px;animation:shad calc(var(--cad) / 2) ease-in-out infinite}
+@keyframes thigh{0%{transform:rotate(-38deg)}22%{transform:rotate(-8deg)}50%{transform:rotate(30deg)}72%{transform:rotate(8deg)}100%{transform:rotate(-38deg)}}
+@keyframes shin{0%{transform:rotate(12deg)}22%{transform:rotate(14deg)}48%{transform:rotate(30deg)}64%{transform:rotate(105deg)}82%{transform:rotate(80deg)}100%{transform:rotate(12deg)}}
+@keyframes uarm{0%,100%{transform:rotate(42deg)}50%{transform:rotate(-46deg)}}
+@keyframes farm{0%,100%{transform:rotate(-55deg)}50%{transform:rotate(-112deg)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.8px)}}
+@keyframes shad{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.8)}}
+/* front / back sprite */
+.fb .legL,.fb .legR{transform-origin:30px 42px;animation:lift var(--cad) ease-in-out infinite}
+.fb .legR{animation-delay:calc(var(--cad) * -.5)}
+.fb .armL,.fb .armR{transform-origin:30px 26px;animation:swing var(--cad) ease-in-out infinite}
+.fb .armL{animation-delay:calc(var(--cad) * -.5)}
+@keyframes lift{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.66)}}
+@keyframes swing{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.72)}}
+
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+  .top{grid-template-columns:auto minmax(0,1fr)}
+  .clock{grid-column:1/-1;text-align:left;display:flex;align-items:baseline;gap:10px}
+  .hero{width:96px;height:84px}.hero .rn{left:18px;top:2px;width:62px;height:82px}
+  .stats{gap:6px}.stats div{padding:6px 7px}.stats b{font-size:17px}.stats small{font-size:12px}
+  .cname{font-size:19px}.av{width:40px;height:40px}.follow{padding:0 12px}
+  .stage{height:600px}
+}
+
+/* embed view (marathon-3d.html?embed=1): just the live 3D map, filling the box it sits in */
+.embed body{background:#0a0a0a}
+.embed .top,.embed .board,.embed #bLock{display:none}
+.embed .wrap{max-width:none;padding:0}
+.embed .main{display:block}
+.embed .stage{height:100vh;border-radius:0;border:0}
+.embed .ctrls{top:8px;right:8px;gap:6px}
+.embed .ctrls button,.embed .chip{min-height:34px;min-width:34px;padding:0 10px;font-size:12px;border-radius:10px}
+.embed .chip{top:8px;left:8px}
+.embed .card{left:8px;bottom:8px;width:calc(100% - 16px);padding:9px}
+.embed .stats b{font-size:17px}
+.embed .count{font-size:clamp(60px,18vw,120px)}
+</style>
+</head>
+<body>
+<script>if (/[?&]embed=1/.test(location.search)) document.documentElement.classList.add("embed");</script>
+<div class="wrap">
+  <header class="top">
+    <div class="hero" id="hero"><div class="ground"></div></div>
+    <div>
+      <div class="live"><i></i>Live on course</div>
+      <h1 id="eventName">Houston Marathon Live</h1>
+      <div class="sub">Downtown Houston · tap any runner to see who it is</div>
+    </div>
+    <div class="clock"><b id="clock">1:00:00</b><span>Race clock</span></div>
+  </header>
+
+  <div class="main">
+    <div class="stage" id="stage">
+      <div id="map" class="idle"></div>
+      <div class="loading" id="loading">Loading downtown Houston…</div>
+      <div class="count" id="count"></div>
+      <div class="toast" id="toast"></div>
+      <button class="chip" id="chipAll" type="button">Reset view</button>
+      <div class="ctrls">
+        <button id="b3d" class="on" type="button">3D</button>
+        <button id="bIn" type="button" aria-label="Zoom in">+</button>
+        <button id="bOut" type="button" aria-label="Zoom out">−</button>
+        <button id="bRestart" type="button">Restart</button>
+        <button id="bAuto" type="button">Movie cam</button>
+        <button id="bLock" type="button">Lock view</button>
+      </div>
+      <div class="card hide" id="card">
+        <div class="chead">
+          <div class="av" id="cAv">AK</div>
+          <div><div class="cname" id="cName">Name</div><div class="cmeta" id="cMeta">Bib</div></div>
+          <button class="x" id="cX" type="button" aria-label="Close">×</button>
+        </div>
+        <div class="stats">
+          <div><small>Place</small><b id="cPos">1st</b></div>
+          <div><small>Distance</small><b id="cDist">0.0 mi</b></div>
+          <div><small>Pace</small><b id="cPace">0:00</b></div>
+          <div><small>Laps</small><b id="cLaps">0</b></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="board">
+      <h2>Leaderboard <span id="onCourse">8 on course</span></h2>
+      <div id="rows"></div>
+      <div class="foot"><span>Demo with sample runners</span><span>Powered by <b>SeeMyDriver</b></span></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+{
+// ================= SETTINGS (change these per client) =================
+const EVENT_NAME = "Houston Marathon Live";
+const SIM = 4;               // demo speed: 4 = runners move 4x real speed
+// Camera when the page opens. Easiest way to set it: move the map how you want it
+// and press "Lock view". The page shows the numbers to paste here.
+const START_VIEW = { center: [-95.37020, 29.75557], zoom: 17.94, pitch: 60, bearing: -55 };  // your screenshot: Clay St at Milam, looking up Clay
+// The course is drawn from a wider look at the same spot, so it spreads out across downtown.
+const COURSE_ZOOM = 16.0;
+// Movie camera: drifts slowly after the runners, zooming in when they're bunched and out when they spread.
+const AUTO_CAM = true;
+const CAM_MIN_ZOOM = 15.2;           // farthest it will pull back
+const CAM_MAX_ZOOM = START_VIEW.zoom; // closest it will push in
+const CAM_EASE = 2.6;                // seconds to catch up (bigger = slower, smoother)
+const CAM_TURNS = true;              // slowly turn to look down the street the pack is on (keeps buildings out of the way)
+// Exact course from your own engine: [[lng,lat], ...] and the page uses it as-is.
+// Leave null and the page draws a nonstop loop on the real streets inside the opening view.
+const COURSE_OVERRIDE = null;
+// Backup course, only used if the street data can't load. [lng, lat]
+const WAYPOINTS = [
+  [-95.3695, 29.7600],  // City Hall / Hermann Square
+  [-95.3627, 29.7622],  // Market Square Park
+  [-95.3565, 29.7575],  // near the ballpark
+  [-95.3600, 29.7530],  // Discovery Green
+  [-95.3622, 29.7509],  // Toyota Center
+  [-95.3695, 29.7600]   // back to start (loop)
+];
+const runners = [
+  {bib:"7",   name:"Amara Kiptoo",    home:"Eldoret, Kenya",    mph:12.2, jersey:"#ff4f2e", shorts:"#16181c", shoe:"#ffffff", skin:"#6b3f24", hair:"#151515"},
+  {bib:"23",  name:"Lucas Moreno",    home:"Houston, TX",       mph:11.9, jersey:"#2f6fed", shorts:"#0f172a", shoe:"#ff4f2e", skin:"#c98e66", hair:"#2a1a10"},
+  {bib:"41",  name:"Sofia Lindqvist", home:"Stockholm, Sweden", mph:11.6, jersey:"#ffc83d", shorts:"#1f2937", shoe:"#2f6fed", skin:"#f1c7a5", hair:"#e6c27a"},
+  {bib:"58",  name:"Marcus Bell",     home:"Katy, TX",          mph:11.4, jersey:"#0fb5a3", shorts:"#111827", shoe:"#ffffff", skin:"#8a5534", hair:"#121212"},
+  {bib:"102", name:"Priya Nair",      home:"Sugar Land, TX",    mph:10.9, jersey:"#a855f7", shorts:"#1e1b2e", shoe:"#ffc83d", skin:"#a8714f", hair:"#161010"},
+  {bib:"117", name:"Daniel Okafor",   home:"Atlanta, GA",       mph:10.7, jersey:"#f8fafc", shorts:"#ff4f2e", shoe:"#16181c", skin:"#4a2a17", hair:"#0e0e0e"},
+  {bib:"204", name:"Hannah Brooks",   home:"Pearland, TX",      mph:10.2, jersey:"#ff7aa8", shorts:"#2a1a24", shoe:"#ffffff", skin:"#f3cfb3", hair:"#7a4a2a"},
+  {bib:"311", name:"Kenji Watanabe",  home:"The Woodlands, TX", mph:9.8,  jersey:"#38bdf8", shorts:"#0b2530", shoe:"#ffc83d", skin:"#e2b48c", hair:"#141414"}
+];
+// ---- SIZES (metres). The map is real size. Street things are enlarged the same amount
+// so they stay in proportion to each other and you can still see them from up high.
+const RUNNER_HEIGHT_M = 7;   // how tall a runner stands
+const RUNNER_MIN_PX = 9;     // never smaller than this on screen, so you can still tap them
+const BUS = { len: 42, wid: 6.5, h: 13 };   // METRO bus: much bigger than a runner
+const CAR = 2.4;             // parked cars, x normal size
+const TREE_H = [18, 25];     // tree height range
+const BLD_SCALE = 1.3;       // buildings drawn 1.3x their real height...
+const BLD_MIN = 22;          // ...and never shorter than this
+// =====================================================================
+
+document.getElementById("eventName").textContent = EVENT_NAME;
+const MI = 1609.34;
+
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1),16);
+  const f = c => Math.max(0,Math.min(255,Math.round(c + (amt<0 ? c*amt : (255-c)*amt))));
+  return "#" + [f(n>>16), f((n>>8)&255), f(n&255)].map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+const cadOf = r => (0.86 - (r.mph - 9) * 0.045).toFixed(3) + "s";
+
+// ---------- side view ----------
+function leg(r, back){
+  const skin = back ? shade(r.skin,-.28) : r.skin, sh = back ? shade(r.shorts,-.2) : r.shorts, shoe = back ? shade(r.shoe,-.3) : r.shoe;
+  return `<g class="thigh"><line x1="30" y1="41" x2="30" y2="55" stroke="${skin}" stroke-width="6.4" stroke-linecap="round"/>
+    <line x1="30" y1="41" x2="30" y2="47.5" stroke="${sh}" stroke-width="9" stroke-linecap="round"/>
+    <g class="shin"><line x1="30" y1="55" x2="30" y2="68.5" stroke="${skin}" stroke-width="5.2" stroke-linecap="round"/>
+    <path d="M27.4 67.2 L33 67.2 Q38.4 67.8 38.8 70.6 L38.8 71.6 L27.4 71.6 Z" fill="${shoe}"/>
+    <path d="M27.4 71.6 L38.8 71.6" stroke="${back ? "#777" : "#e9edf1"}" stroke-width="1.2"/></g></g>`;
+}
+function arm(r, back){
+  const skin = back ? shade(r.skin,-.28) : r.skin;
+  return `<g class="uarm"><line x1="34.5" y1="26" x2="34.5" y2="36" stroke="${back ? shade(r.jersey,-.3) : r.jersey}" stroke-width="5.6" stroke-linecap="round"/>
+    <line x1="34.5" y1="29" x2="34.5" y2="36" stroke="${skin}" stroke-width="4.6" stroke-linecap="round"/>
+    <g class="farm"><line x1="34.5" y1="36" x2="34.5" y2="45" stroke="${skin}" stroke-width="4.2" stroke-linecap="round"/>
+    <circle cx="34.5" cy="45.6" r="2.4" fill="${skin}"/></g></g>`;
+}
+function sideSVG(r, key, extra){
+  return `<svg class="rn s-side ${extra||""}" viewBox="0 0 60 80" overflow="visible" style="--cad:${cadOf(r)}">
+    <defs><linearGradient id="js${key}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${shade(r.jersey,.25)}"/><stop offset="1" stop-color="${shade(r.jersey,-.18)}"/></linearGradient></defs>
+    <ellipse class="shad" cx="31" cy="72.5" rx="13" ry="2.3" fill="#000" opacity=".3"/>
+    <g class="bob"><g class="back">${arm(r,true)}${leg(r,true)}</g>
+      <path d="M26.5 42 L35.6 42 Q37.6 34 39 27 Q39.5 23 36 22.5 L31 22.5 Q28 22.5 27.6 26 Z" fill="url(#js${key})"/>
+      <rect x="30.3" y="29.6" width="7.4" height="6.2" rx="1.2" fill="#fff" transform="rotate(12 34 32.7)"/>
+      <text x="34" y="34.3" text-anchor="middle" font-size="${r.bib.length>2?3.4:4.2}" font-weight="800" font-family="Barlow Condensed,sans-serif" fill="#111" transform="rotate(12 34 32.7)">${r.bib}</text>
+      <path d="M25.4 39 L35.8 39 L36.4 46 L25 46 Z" fill="${r.shorts}"/>
+      <line x1="35" y1="22.5" x2="36" y2="19" stroke="${r.skin}" stroke-width="3.6" stroke-linecap="round"/>
+      <circle cx="37.6" cy="15" r="5.7" fill="${r.skin}"/><circle cx="35.8" cy="15.9" r="1.1" fill="${shade(r.skin,-.25)}"/>
+      <path d="M31.9 15.2 Q32 8.6 37.6 8.8 Q43.1 9 43.3 14 Q40 11.4 36 12.4 Q33.5 13 31.9 15.2Z" fill="${r.hair}"/>
+      <path d="M32.2 13.2 Q37.6 10.6 43.2 12.6" stroke="${r.jersey}" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+      <path d="M39.6 14.7 L43.4 14.4" stroke="#0b0b0b" stroke-width="1.9" stroke-linecap="round"/>
+      <g class="front">${leg(r,false)}${arm(r,false)}</g></g></svg>`;
+}
+
+// ---------- front / back view ----------
+function fbSVG(r, key, front){
+  const skin = r.skin, dk = shade(skin,-.22);
+  const legG = (x, cls) => `<g class="${cls}">
+      <line x1="${x}" y1="43" x2="${x}" y2="66" stroke="${skin}" stroke-width="5.6" stroke-linecap="round"/>
+      <line x1="${x}" y1="42" x2="${x}" y2="48" stroke="${r.shorts}" stroke-width="7.5" stroke-linecap="round"/>
+      <ellipse cx="${x}" cy="69" rx="3.8" ry="3" fill="${r.shoe}" stroke="#0002" stroke-width=".6"/></g>`;
+  const armG = (x, cls) => `<g class="${cls}">
+      <line x1="${x}" y1="26" x2="${x}" y2="34" stroke="${shade(r.jersey,-.1)}" stroke-width="5.2" stroke-linecap="round"/>
+      <line x1="${x}" y1="30" x2="${x}" y2="43" stroke="${skin}" stroke-width="4.2" stroke-linecap="round"/>
+      <circle cx="${x}" cy="43.6" r="2.3" fill="${skin}"/></g>`;
+  const head = front
+    ? `<circle cx="30" cy="15" r="5.9" fill="${skin}"/>
+       <path d="M24.2 14 Q24.6 8.4 30 8.4 Q35.4 8.4 35.8 14 Q33 11.6 30 11.6 Q27 11.6 24.2 14Z" fill="${r.hair}"/>
+       <path d="M24.4 12.6 Q30 10.2 35.6 12.6" stroke="${r.jersey}" stroke-width="1.7" fill="none"/>
+       <rect x="25.4" y="14.2" width="9.2" height="2.6" rx="1.3" fill="#0b0b0b"/>
+       <path d="M28 19 Q30 20.2 32 19" stroke="${dk}" stroke-width=".9" fill="none" stroke-linecap="round"/>`
+    : `<circle cx="30" cy="15" r="5.9" fill="${r.hair}"/>
+       <path d="M24.4 13 Q30 11 35.6 13" stroke="${r.jersey}" stroke-width="1.8" fill="none"/>
+       <path d="M27.4 20.4 Q30 21.4 32.6 20.4" stroke="${skin}" stroke-width="2.4" fill="none"/>`;
+  const chest = front
+    ? `<rect x="26.3" y="29.5" width="7.4" height="6.2" rx="1.2" fill="#fff"/>
+       <text x="30" y="34.2" text-anchor="middle" font-size="${r.bib.length>2?3.4:4.2}" font-weight="800" font-family="Barlow Condensed,sans-serif" fill="#111">${r.bib}</text>`
+    : `<path d="M27 27 L33 27" stroke="${shade(r.jersey,-.25)}" stroke-width="1.2"/>`;
+  return `<svg class="${front ? "s-front" : "s-back"} fb" viewBox="0 0 60 80" overflow="visible" style="--cad:${cadOf(r)}">
+    <defs><linearGradient id="jf${key}${front?1:0}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${shade(r.jersey,.2)}"/><stop offset="1" stop-color="${shade(r.jersey,-.2)}"/></linearGradient></defs>
+    <ellipse class="shad" cx="30" cy="71.5" rx="10" ry="2.4" fill="#000" opacity=".3"/>
+    <g class="rn"><g class="bob">
+      ${legG(26.6,"legL")}${legG(33.4,"legR")}
+      <path d="M24.6 38.5 L35.4 38.5 L36 46 L24 46 Z" fill="${r.shorts}"/>
+      ${armG(22.6,"armL")}${armG(37.4,"armR")}
+      <path d="M24 24 Q24 22 26.5 22 L33.5 22 Q36 22 36 24 L35.4 40 L24.6 40 Z" fill="url(#jf${key}${front?1:0})"/>
+      ${chest}
+      <line x1="30" y1="22.5" x2="30" y2="19.5" stroke="${skin}" stroke-width="3.6" stroke-linecap="round"/>
+      ${head}
+    </g></g></svg>`;
+}
+
+// hero
+document.getElementById("hero").insertAdjacentHTML("beforeend", sideSVG({...runners[0], mph:12.6}, "hero"));
+
+// ---------- geometry helpers ----------
+const R = 6371008.8, rad = d => d * Math.PI / 180;
+function hav(a, b){
+  const dLat = rad(b[1]-a[1]), dLng = rad(b[0]-a[0]);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const pathLen = pts => { let L = 0; for (let i = 1; i < pts.length; i++) L += hav(pts[i-1], pts[i]); return L; };
+const toXY = (p, o) => [(p[0]-o[0]) * Math.cos(rad(o[1])) * 111320, (p[1]-o[1]) * 110574];
+const toLL = (q, o) => [o[0] + q[0] / (Math.cos(rad(o[1])) * 111320), o[1] + q[1] / 110574];
+let COURSE = [], CUM = [], LEN = 1;
+function setCourse(pts){
+  COURSE = pts; CUM = [0];
+  for (let i = 1; i < pts.length; i++) CUM.push(CUM[i-1] + hav(pts[i-1], pts[i]));
+  LEN = CUM[CUM.length-1] || 1;
+}
+function pointAt(m){
+  m = ((m % LEN) + LEN) % LEN;
+  let lo = 0, hi = CUM.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (CUM[mid] <= m) lo = mid; else hi = mid; }
+  const a = COURSE[lo], b = COURSE[hi], seg = (CUM[hi] - CUM[lo]) || 1, t = (m - CUM[lo]) / seg;
+  return [a[0] + (b[0]-a[0]) * t, a[1] + (b[1]-a[1]) * t];
+}
+function geoBearing(a, b){
+  const y = Math.sin(rad(b[0]-a[0])) * Math.cos(rad(b[1]));
+  const x = Math.cos(rad(a[1]))*Math.sin(rad(b[1])) - Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));
+  return Math.atan2(y, x) * 180 / Math.PI;
+}
+
+// ---------- street graph + loop builder (pure math, works in local meters) ----------
+// segs: [[ax,ay,bx,by], ...] street pieces. tol: snap distance in meters.
+function buildGraph(segs, tol){
+  const n = segs.length, cuts = segs.map(() => [0, 1]);
+  const box = segs.map(s => [Math.min(s[0], s[2]) - tol, Math.min(s[1], s[3]) - tol, Math.max(s[0], s[2]) + tol, Math.max(s[1], s[3]) + tol]);
+  const proj = (px, py, s, out) => { // put a cut on s where point P touches it
+    const sx = s[2] - s[0], sy = s[3] - s[1], L2 = sx*sx + sy*sy; if (L2 < 1e-6) return;
+    const t = ((px - s[0])*sx + (py - s[1])*sy) / L2;
+    if (t <= 0 || t >= 1) return;
+    if (Math.hypot(s[0] + sx*t - px, s[1] + sy*t - py) < tol) out.push(t);
+  };
+  for (let i = 0; i < n; i++) {
+    const a = segs[i], ba = box[i];
+    for (let j = i + 1; j < n; j++) {
+      const bb = box[j];
+      if (bb[0] > ba[2] || bb[2] < ba[0] || bb[1] > ba[3] || bb[3] < ba[1]) continue;
+      const c = segs[j];
+      const rx = a[2]-a[0], ry = a[3]-a[1], sx = c[2]-c[0], sy = c[3]-c[1], den = rx*sy - ry*sx;
+      if (Math.abs(den) > 1e-9) {
+        const t = ((c[0]-a[0])*sy - (c[1]-a[1])*sx) / den, u = ((c[0]-a[0])*ry - (c[1]-a[1])*rx) / den;
+        const et = tol / (Math.hypot(rx, ry) || 1), eu = tol / (Math.hypot(sx, sy) || 1);
+        if (t > -et && t < 1 + et && u > -eu && u < 1 + eu) {
+          cuts[i].push(Math.min(1, Math.max(0, t))); cuts[j].push(Math.min(1, Math.max(0, u)));
+        }
+      }
+      // ends touching the other piece (T-junctions, pieces split at map tile edges)
+      proj(c[0], c[1], a, cuts[i]); proj(c[2], c[3], a, cuts[i]);
+      proj(a[0], a[1], c, cuts[j]); proj(a[2], a[3], c, cuts[j]);
+    }
+  }
+  const nodes = [], adj = [], grid = new Map(), seen = new Set();
+  const nodeAt = (x, y) => {
+    const gx = Math.floor(x / tol), gy = Math.floor(y / tol);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const arr = grid.get((gx + dx) + "," + (gy + dy));
+      if (arr) for (const id of arr) if (Math.hypot(nodes[id][0] - x, nodes[id][1] - y) < tol) return id;
+    }
+    const id = nodes.length; nodes.push([x, y]); adj.push([]);
+    const k = gx + "," + gy; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(id);
+    return id;
+  };
+  segs.forEach((s, i) => {
+    const ts = [...new Set(cuts[i])].sort((p, q) => p - q);
+    let prev = -1;
+    for (const t of ts) {
+      const id = nodeAt(s[0] + (s[2]-s[0])*t, s[1] + (s[3]-s[1])*t);
+      if (prev >= 0 && prev !== id) {
+        const k = prev < id ? prev + "_" + id : id + "_" + prev;
+        if (!seen.has(k)) { seen.add(k); adj[prev].push(id); adj[id].push(prev); }
+      }
+      prev = id;
+    }
+  });
+  return { nodes, adj };
+}
+
+function dijkstra(g, from, to, ok, used){
+  const N = g.nodes.length, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+  const heap = [[0, from]]; dist[from] = 0;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2*i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length) {
+    const [d, u] = pop();
+    if (d > dist[u]) continue;
+    if (u === to) break;
+    for (const v of g.adj[u]) {
+      if (!ok[v]) continue;
+      const k = u < v ? u + "_" + v : v + "_" + u;
+      const w = Math.hypot(g.nodes[u][0] - g.nodes[v][0], g.nodes[u][1] - g.nodes[v][1]) * (used.has(k) ? 8 : 1);
+      if (d + w < dist[v]) { dist[v] = d + w; prev[v] = u; push([d + w, v]); }
+    }
+  }
+  if (!isFinite(dist[to])) return null;
+  const path = []; for (let u = to; u >= 0; u = prev[u]) { path.push(u); if (u === from) break; }
+  return path.reverse();
+}
+
+// Closed loop through the targets (all in meters). ok[i] says if node i may be used.
+function loopThrough(g, targetsXY, ok){
+  // biggest connected group of usable nodes
+  const comp = new Int32Array(g.nodes.length).fill(-1); let best = -1, bestSize = 0, cid = 0;
+  for (let s = 0; s < g.nodes.length; s++) {
+    if (!ok[s] || comp[s] >= 0) continue;
+    let size = 0; const st = [s]; comp[s] = cid;
+    while (st.length) { const u = st.pop(); size++; for (const v of g.adj[u]) if (ok[v] && comp[v] < 0) { comp[v] = cid; st.push(v); } }
+    if (size > bestSize) { bestSize = size; best = cid; }
+    cid++;
+  }
+  if (best < 0) return null;
+  const okc = ok.map((o, i) => o && comp[i] === best);
+  const nearest = p => { let bi = -1, bd = Infinity; g.nodes.forEach((q, i) => { if (!okc[i] || g.adj[i].length < 2) return; const d = (q[0]-p[0])**2 + (q[1]-p[1])**2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const T = []; targetsXY.forEach(p => { const id = nearest(p); if (id >= 0 && id !== T[T.length - 1]) T.push(id); });
+  if (T.length > 1 && T[0] === T[T.length - 1]) T.pop();
+  if (T.length < 3) return null;
+  const used = new Set(), seq = [T[0]];
+  for (let i = 0; i < T.length; i++) {
+    const p = dijkstra(g, T[i], T[(i + 1) % T.length], okc, used);
+    if (!p) return null;
+    for (let k = 1; k < p.length; k++) { const a = p[k-1], b = p[k]; used.add(a < b ? a + "_" + b : b + "_" + a); seq.push(b); }
+  }
+  // remove out-and-back spurs (A,B,A -> A), also across the wrap point
+  let cyc = seq.slice(0, -1), st = [];
+  for (const id of cyc) { if (st.length >= 2 && st[st.length - 2] === id) st.pop(); else if (st[st.length - 1] !== id) st.push(id); }
+  cyc = st;
+  for (let guard = 0; guard < 500 && cyc.length > 3; guard++) {
+    if (cyc[cyc.length - 1] === cyc[0]) { cyc.pop(); continue; }
+    if (cyc[cyc.length - 1] === cyc[1]) { cyc.shift(); cyc.pop(); continue; }
+    break;
+  }
+  if (cyc.length < 4) return null;
+  const pts = cyc.map(i => g.nodes[i].slice()); pts.push(pts[0].slice());
+  return pts;
+}
+
+// Round off sharp corners of a closed path so runners turn smoothly (stays within r meters of the street)
+function roundCorners(P, r){
+  const n = P.length - 1, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 1 + n) % n], c = P[i], b = P[(i + 1) % n];
+    const l1 = Math.hypot(a[0]-c[0], a[1]-c[1]), l2 = Math.hypot(b[0]-c[0], b[1]-c[1]);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const cos = ((a[0]-c[0])*(b[0]-c[0]) + (a[1]-c[1])*(b[1]-c[1])) / (l1 * l2);
+    if (cos < -0.985) { out.push(c.slice()); continue; } // almost straight
+    const d = Math.min(r, l1 * 0.45, l2 * 0.45);
+    const p0 = [c[0] + (a[0]-c[0]) * d / l1, c[1] + (a[1]-c[1]) * d / l1];
+    const p2 = [c[0] + (b[0]-c[0]) * d / l2, c[1] + (b[1]-c[1]) * d / l2];
+    for (let k = 0; k <= 6; k++) { const t = k / 6, u = 1 - t; out.push([u*u*p0[0] + 2*u*t*c[0] + t*t*p2[0], u*u*p0[1] + 2*u*t*c[1] + t*t*p2[1]]); }
+  }
+  out.push(out[0].slice());
+  return out;
+}
+// ---------- end street graph ----------
+
+// backup only: walking route between the WAYPOINTS
+async function routeOnStreets(){
+  const coords = WAYPOINTS.map(p => p[0] + "," + p[1]).join(";");
+  const url = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/" + coords + "?overview=full&geometries=geojson";
+  try {
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch(url, { signal: ctrl.signal }); clearTimeout(t);
+    const j = await res.json();
+    const g = j && j.routes && j.routes[0] && j.routes[0].geometry && j.routes[0].geometry.coordinates;
+    if (g && g.length > 5 && pathLen(g) < pathLen(WAYPOINTS) * 1.8) return g;
+  } catch (e) { console.warn("Routing unavailable", e); }
+  return WAYPOINTS.slice();
+}
+
+// ---------- map ----------
+let VIEW = START_VIEW;
+try { // a view saved with "Lock view" wins, until START_VIEW above is edited
+  const s = JSON.parse(localStorage.getItem("marathonView") || "null");
+  if (s && s.base === JSON.stringify(START_VIEW) && s.view && isFinite(s.view.zoom)) VIEW = s.view;
+} catch (e) {}
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/liberty",
+  center: VIEW.center, zoom: VIEW.zoom, pitch: VIEW.pitch, bearing: VIEW.bearing,
+  maxPitch: 75, antialias: true, attributionControl: { compact: true }
+});
+
+let vecSrc = null;
+const BLD = [];   // building layers: anything they cover in front of a runner hides him
+// short buildings in warm stone, tall towers in blue glass
+const TOWER = ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10], 0, "#efe7da", 18, "#e2d5c1", 40, "#d3d9e0", 90, "#9dbad6", 170, "#6893bf", 280, "#41709f"];
+const BLD_H = ["max", BLD_MIN, ["*", BLD_SCALE, ["coalesce", ["get", "render_height"], 0]]];
+const BLD_B = ["*", BLD_SCALE, ["coalesce", ["get", "render_min_height"], 0]];
+const bldHeight = pr => Math.max(BLD_MIN, BLD_SCALE * (+pr.render_height || 0));
+function styleCity(){
+  const style = map.getStyle(), layers = style.layers;
+  vecSrc = Object.keys(style.sources).find(k => style.sources[k].type === "vector");
+  let hasExtrusion = false;
+  layers.forEach(l => {
+    const id = l.id.toLowerCase();
+    if (l.type === "fill-extrusion") {
+      hasExtrusion = true; BLD.push(l.id);
+      map.setPaintProperty(l.id, "fill-extrusion-color", TOWER);
+      map.setPaintProperty(l.id, "fill-extrusion-height", BLD_H);
+      map.setPaintProperty(l.id, "fill-extrusion-base", BLD_B);
+      map.setPaintProperty(l.id, "fill-extrusion-opacity", 1);
+      try { map.setPaintProperty(l.id, "fill-extrusion-vertical-gradient", true); } catch (e) {}
+      map.setLayerZoomRange(l.id, 13, 24);
+    } else if (l.type === "background") {
+      map.setPaintProperty(l.id, "background-color", "#ebe6dc");
+    } else if (l.type === "fill") {
+      if (/park|grass|garden|meadow|pitch|golf|recreation|village_green|cemetery/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#8fd36f"); map.setPaintProperty(l.id, "fill-opacity", 1); }
+      else if (/wood|forest|scrub|landcover/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#7cc35e"); map.setPaintProperty(l.id, "fill-opacity", 1); }
+      else if (/water/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#5fb7ea"); }
+      else if (/landuse/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#e4ded2"); }
+    }
+  });
+  if (!hasExtrusion && vecSrc) {
+    map.addLayer({ id: "bld3d", type: "fill-extrusion", source: vecSrc, "source-layer": "building", minzoom: 13,
+      paint: { "fill-extrusion-color": TOWER,
+               "fill-extrusion-height": BLD_H, "fill-extrusion-base": BLD_B,
+               "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true } });
+    BLD.push("bld3d");
+  }
+  // sun fixed to the map, low in the south-west: sunny sides and shaded sides on everything
+  try { map.setLight({ anchor: "map", color: "#fff3df", intensity: 0.42, position: [1.3, 215, 38] }); } catch (e) {}
+  try { map.setSky({ "sky-color": "#6fb3f2", "horizon-color": "#f4e6cf", "sky-horizon-blend": 0.55, "horizon-fog-blend": 0.6, "fog-color": "#e6ecf3", "fog-ground-blend": 0.75 }); } catch (e) {}
+}
+const waitIdle = () => new Promise(res => { let done = false; const go = () => { if (!done) { done = true; res(); } }; map.once("idle", go); map.triggerRepaint(); setTimeout(go, 7000); });
+
+// Draw a nonstop loop on the map's own street lines, kept inside the screen
+const ROAD = new Set(["primary", "secondary", "tertiary", "minor"]);
+function streetLoop(startLL){
+  if (!vecSrc) return null;
+  const feats = map.querySourceFeatures(vecSrc, { sourceLayer: "transportation" });
+  const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight;
+  // the course may leave the screen on every side and come back, but not into the far haze at the top
+  const top = H * 0.1;
+  const inStrict = s => s.x > -W * .3 && s.x < W * 1.3 && s.y > top && s.y < H * 1.3;
+  const inLoose = s => s.x > -W * .5 && s.x < W * 1.5 && s.y > 0 && s.y < H * 1.5;
+  const o = map.getCenter().toArray(), segs = [], seen = new Set();
+  feats.forEach(f => {
+    const p = f.properties || {};
+    if (!ROAD.has(p.class) || p.brunnel === "tunnel" || p.ramp == 1) return;
+    const gm = f.geometry, lines = gm.type === "LineString" ? [gm.coordinates] : gm.type === "MultiLineString" ? gm.coordinates : [];
+    lines.forEach(line => { for (let i = 1; i < line.length; i++) {
+      const a = line[i-1], b = line[i];
+      if (!inLoose(map.project(a)) && !inLoose(map.project(b))) continue;
+      const A = toXY(a, o), B = toXY(b, o);
+      if (Math.hypot(A[0]-B[0], A[1]-B[1]) < 0.5) continue;
+      const k = [A, B].map(q => Math.round(q[0]) + "," + Math.round(q[1])).sort().join("|");
+      if (seen.has(k)) continue; seen.add(k);
+      segs.push([A[0], A[1], B[0], B[1]]);
+    }});
+  });
+  if (segs.length < 20) return null;
+  const g = buildGraph(segs, 3);
+  const ok = g.nodes.map(q => inStrict(map.project(toLL(q, o))));
+  // star-shaped tour: out to the edges and back toward the middle, starting bottom-center
+  // start on screen (bottom-center), then a big star: way out past the edges, back through the middle
+  const cx = W / 2, cy = H * 0.58, rx = W * 0.74, ry = H * 0.6;
+  const targets = [toXY(startLL || map.unproject([W / 2, H * 0.84]).toArray(), o)];
+  for (let i = 1; i < 14; i++) {
+    const a = Math.PI / 2 + i * Math.PI * 2 / 14, r = i % 2 ? 0.32 : 1;
+    targets.push(toXY(map.unproject([cx + Math.cos(a) * rx * r, Math.max(top + 4, cy + Math.sin(a) * ry * r)]).toArray(), o));
+  }
+  const loop = loopThrough(g, targets, ok);
+  if (!loop) return null;
+  const pts = roundCorners(loop, 7).map(q => toLL(q, o));
+  return pathLen(pts) > 1200 ? pts : null;
+}
+
+const courseMarkers = [];
+async function buildCourse(){
+  const openView = { center: VIEW.center, zoom: VIEW.zoom, pitch: VIEW.pitch, bearing: VIEW.bearing };
+  map.jumpTo(openView);
+  // the start line: on the course near the bottom-middle of your opening view
+  const box = map.getContainer(), startLL = map.unproject([box.clientWidth / 2, box.clientHeight * 0.86]).toArray();
+  // look wider at the same spot so the loop spreads out across downtown
+  map.jumpTo({ ...openView, zoom: Math.min(VIEW.zoom, COURSE_ZOOM) });
+  await waitIdle();
+  let pts = null;
+  if (COURSE_OVERRIDE && COURSE_OVERRIDE.length > 1) pts = COURSE_OVERRIDE.map(p => p.slice());
+  if (!pts) { try { pts = streetLoop(startLL); } catch (e) { console.warn("Street loop failed", e); } }
+  if (!pts) { console.warn("Using backup course"); pts = await routeOnStreets(); }
+  if (hav(pts[0], pts[pts.length-1]) > 1) pts.push(pts[0].slice()); // no end point: always a loop
+  // start the loop at the point closest to the start line
+  if (!COURSE_OVERRIDE) {
+    const ring = pts.slice(0, -1); let bi = 0, bd = Infinity;
+    ring.forEach((q, i) => { const d = hav(q, startLL); if (d < bd) { bd = d; bi = i; } });
+    pts = ring.slice(bi).concat(ring.slice(0, bi)); pts.push(pts[0].slice());
+  }
+  setCourse(pts);
+  const data = { type: "Feature", geometry: { type: "LineString", coordinates: COURSE } };
+  if (map.getSource("course")) map.getSource("course").setData(data);
+  else {
+    map.addSource("course", { type: "geojson", data });
+    // drawn on top of the buildings, so the runners are always visibly on the line
+    map.addLayer({ id: "course-glow", type: "line", source: "course", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ff4f2e", "line-width": 20, "line-opacity": 0.2, "line-blur": 6 } }, BLD[0]);
+    map.addLayer({ id: "course-casing", type: "line", source: "course", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 11 } }, BLD[0]);
+    map.addLayer({ id: "course-core", type: "line", source: "course", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ff4f2e", "line-width": 6.5 } }, BLD[0]);
+    map.addLayer({ id: "course-dash", type: "line", source: "course", layout: { "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 1.5, "line-dasharray": [2, 3] } }, BLD[0]);
+  }
+  buildScenery();   // building data from the wide view covers the whole course
+  map.jumpTo(openView);
+  courseMarkers.forEach(m => m.remove()); courseMarkers.length = 0;
+  const arch = document.createElement("div");
+  arch.className = "arch"; arch.innerHTML = '<div class="flag"></div><span>Start / Finish</span>';
+  courseMarkers.push(new maplibregl.Marker({ element: arch, anchor: "bottom" }).setLngLat(pointAt(Math.min(40, LEN * .02))).addTo(map)); // just ahead of the pack
+  for (let m = MI / 2, k = 1; m < LEN - 80; m += MI / 2, k++) {
+    const el = document.createElement("div"); el.className = "mile"; el.textContent = (k / 2).toString();
+    courseMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(pointAt(m)).addTo(map));
+  }
+}
+
+// ---------- buildings in local metres (for depth + keeping props out of buildings) ----------
+const O = START_VIEW.center;   // fixed origin for local metres
+let BIDX = null;
+function outerRings(g){ return g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map(p => p[0]) : []; }
+function buildBldIndex(){
+  if (!vecSrc) return;
+  let feats; try { feats = map.querySourceFeatures(vecSrc, { sourceLayer: "building" }); } catch (e) { return; }
+  const CELL = 60, list = [], grid = new Map(); let maxH = 0;
+  feats.forEach(f => {
+    const pr = f.properties || {}; if (pr.hide_3d) return;
+    const h = bldHeight(pr);
+    outerRings(f.geometry).forEach(ring => {
+      if (!ring || ring.length < 4) return;
+      const r = ring.map(c => toXY(c, O));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      r.forEach(q => { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
+      if (x1 - x0 > 3000 || y1 - y0 > 3000) return;
+      const id = list.length; list.push({ r, h, x0, y0, x1, y1 }); if (h > maxH) maxH = h;
+      for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++)
+        for (let gy = Math.floor(y0 / CELL); gy <= Math.floor(y1 / CELL); gy++) {
+          const k = gx + "," + gy; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(id);
+        }
+    });
+  });
+  BIDX = { list, grid, CELL, maxH, stamp: new Uint32Array(list.length), tick: 1 };
+}
+let bidxT = 0;
+const scheduleBldIndex = () => { if (!bidxT) bidxT = setTimeout(() => { bidxT = 0; buildBldIndex(); }, 700); };
+function inRing(x, y, ring){
+  let ins = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0]-a[0]) * (y-a[1]) / (b[1]-a[1]) + a[0]) ins = !ins;
+  }
+  return ins;
+}
+function inBuilding(ll, pad){
+  if (!BIDX) return false;
+  const q = toXY(ll, O), pts = [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]];
+  const arr = BIDX.grid.get(Math.floor(q[0] / BIDX.CELL) + "," + Math.floor(q[1] / BIDX.CELL)); if (!arr) return false;
+  for (const id of arr) { const b = BIDX.list[id];
+    for (const d of pts) { const x = q[0] + d[0], y = q[1] + d[1];
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && inRing(x, y, b.r)) return true; } }
+  return false;
+}
+
+// ---------- scenery: parked cars, trees, METRO buses (real 3D shapes, so buildings hide them properly) ----------
+const CAR_COLORS = ["#c81e32", "#1b4f9c", "#f2f2f0", "#22252b", "#9aa3ad", "#e6a92a", "#2e7d4f", "#5b3a8a", "#dcdcdc", "#3a7bd5", "#6d1f24", "#2b2f36"];
+const BUS_SIDE = -(BUS.wid / 2 + 4);     // buses in the far lane, well clear of the runners
+const CAR_SIDE = 1.85 * CAR / 2 + 3.6;    // cars parked along the right curb
+const TREE_SIDE = 12.5;                   // trees on both sidewalks
+let rnd = 7;
+const rand = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+// point `fwd` metres ahead and `right` metres to the right of p, facing brg
+function offsetLL(p, brg, fwd, right){
+  const th = rad(brg), fx = Math.sin(th), fy = Math.cos(th);
+  return toLL([fx * fwd + fy * right, fy * fwd - fx * right], p);
+}
+// rectangle on the ground: centre p, heading brg (deg), length, width -> polygon ring [lng,lat]
+function box(p, brg, len, wid){
+  const th = rad(brg), fx = Math.sin(th), fy = Math.cos(th), rx = fy, ry = -fx, o = p;
+  const c = (f, r) => toLL([fx * f + rx * r, fy * f + ry * r], o);
+  return [[c(len/2, wid/2), c(len/2, -wid/2), c(-len/2, -wid/2), c(-len/2, wid/2), c(len/2, wid/2)]];
+}
+function poly(p, r, n, rot){
+  const ring = []; for (let k = 0; k <= n; k++) { const a = rot + k * Math.PI * 2 / n; ring.push(toLL([Math.cos(a) * r, Math.sin(a) * r], p)); }
+  return [ring];
+}
+// point beside the course: `side` metres to the right of the running direction
+function besideAt(m, side){
+  const p = pointAt(m), b = geoBearing(pointAt(m - 3), pointAt(m + 3)), th = rad(b + 90);
+  return { p: toLL([Math.sin(th) * side, Math.cos(th) * side], p), brg: b };
+}
+const feat = (ring, c, b, h) => ({ type: "Feature", properties: { c, b, h }, geometry: { type: "Polygon", coordinates: ring } });
+const straightAt = (m, span) => Math.abs(((geoBearing(pointAt(m - span - 2), pointAt(m - span)) - geoBearing(pointAt(m + span), pointAt(m + span + 2)) + 540) % 360) - 180) < 10;
+
+function carFeats(p, brg, color){
+  const k = CAR, at = f => offsetLL(p, brg, f, 0);
+  return [feat(box(at(1.4 * k), brg, 0.68 * k, 1.92 * k), "#141414", 0, 0.6 * k),     // front wheels
+          feat(box(at(-1.4 * k), brg, 0.68 * k, 1.92 * k), "#141414", 0, 0.6 * k),    // rear wheels
+          feat(box(p, brg, 4.5 * k, 1.85 * k), color, 0.28 * k, 0.98 * k),            // body
+          feat(box(at(-0.2 * k), brg, 2.5 * k, 1.68 * k), "#1f2833", 0.98 * k, 1.42 * k), // windows
+          feat(box(at(-0.2 * k), brg, 2.3 * k, 1.6 * k), color, 1.42 * k, 1.52 * k)];     // roof
+}
+function busFeats(p, brg){
+  const L = BUS.len, W = BUS.wid, H = BUS.h, at = f => offsetLL(p, brg, f, 0);
+  return [feat(box(at(L * .33), brg, L * .085, W * 1.02), "#141414", 0, H * .17),      // front wheels
+          feat(box(at(-L * .3), brg, L * .085, W * 1.02), "#141414", 0, H * .17),      // rear wheels
+          feat(box(p, brg, L, W), "#f3f5f7", H * .1, H * .4),                          // white lower body
+          feat(box(p, brg, L * 1.003, W * 1.012), "#c8202f", H * .4, H * .48),         // red stripe
+          feat(box(p, brg, L * 1.003, W * 1.012), "#16202b", H * .48, H * .8),         // window band
+          feat(box(p, brg, L * 1.003, W * 1.012), "#1f5fae", H * .8, H * .85),         // blue stripe
+          feat(box(p, brg, L, W), "#f3f5f7", H * .85, H * .95),                        // roof
+          feat(box(at(-L * .1), brg, L * .32, W * .62), "#c9d0d8", H * .95, H),        // A/C unit
+          feat(box(at(L * .497), brg, L * .014, W * .9), "#0b1118", H * .3, H * .84),  // windshield
+          feat(box(at(L * .497), brg, L * .014, W * .66), "#ffb020", H * .86, H * .93)]; // route sign
+}
+// live oak style tree: trunk + stacked canopy tiers, darker underneath, lighter on top
+const TREE_TIERS = [[.27, .39, .55], [.36, .5, .84], [.47, .63, 1], [.6, .75, .97], [.72, .85, .8], [.83, .94, .55], [.92, 1, .28]];
+const LEAF = [["#264f24", "#2f5f2b", "#386f32", "#43803a", "#4f9243", "#5ca34d", "#6cb35a"],
+              ["#2a5131", "#336138", "#3d7242", "#48834c", "#559557", "#63a663", "#74b672"],
+              ["#33541f", "#3d6425", "#48752c", "#548734", "#61993d", "#6faa48", "#80b958"]];
+function treeFeats(p, shadows){
+  const H = TREE_H[0] + rand() * (TREE_H[1] - TREE_H[0]), R = H * (0.18 + rand() * 0.045);
+  const pal = LEAF[Math.floor(rand() * LEAF.length)], rot = rand() * Math.PI;
+  const out = [feat(poly(p, Math.max(.5, R * .1), 8, rot), "#56392a", 0, H * .42)];
+  TREE_TIERS.forEach((t, k) => {
+    const c = toLL([(rand() - .5) * R * .2, (rand() - .5) * R * .2], p);
+    out.push(feat(poly(c, R * t[2] * (0.94 + rand() * .12), 11, rot + k * .37), pal[k], H * t[0], H * t[1]));
+  });
+  shadows.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: poly(toLL([R * .45, R * .35], p), R * .95, 14, 0) } });
+  return out;
+}
+const BUSES = [];
+let BUS_OBS = [];
+function buildScenery(){
+  rnd = 7;
+  buildBldIndex();
+  const props = [], shadows = [];
+  for (let m = 25; m < LEN - 20; m += 34 + rand() * 40) {     // parked cars along the right curb
+    if (!straightAt(m, 16)) continue;
+    const s = besideAt(m, CAR_SIDE), color = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)], flip = rand() < .15;
+    if (inBuilding(s.p, 3)) continue;
+    props.push(...carFeats(s.p, s.brg + (flip ? 180 : 0), color));
+  }
+  for (let m = 12; m < LEN; m += 26) {                          // street trees on the sidewalks
+    if (!straightAt(m, 9)) continue;
+    for (const side of [-TREE_SIDE, TREE_SIDE]) {
+      if (rand() < .2) continue;
+      const s = besideAt(m + rand() * 8, side);
+      if (inBuilding(s.p, 1.5)) continue;
+      props.push(...treeFeats(s.p, shadows));
+    }
+  }
+  const data = { type: "FeatureCollection", features: props };
+  const paint = { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true };
+  const shade = { type: "FeatureCollection", features: shadows };
+  if (map.getSource("props")) { map.getSource("props").setData(data); map.getSource("tree-shadows").setData(shade); }
+  else {
+    map.addSource("tree-shadows", { type: "geojson", data: shade });
+    map.addLayer({ id: "tree-shadows", type: "fill", source: "tree-shadows", paint: { "fill-color": "#1d2a16", "fill-opacity": 0.22 } }, "course-glow");
+    map.addSource("props", { type: "geojson", data });
+    map.addLayer({ id: "props", type: "fill-extrusion", source: "props", paint });
+    map.addSource("buses", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "buses", type: "fill-extrusion", source: "buses", paint });
+  }
+  BUSES.length = 0;   // METRO buses drive the other way in the next lane
+  for (let k = 0; k < 3; k++) BUSES.push({ m: LEN * (0.2 + k * 0.31), mph: 15 + k * 2 });
+}
+// how close (metres) any runner is to a bus parked at course spot m
+function busGap(m){
+  const s = besideAt(m, BUS_SIDE), c = toXY(s.p, O), th = rad(s.brg), fx = Math.sin(th), fy = Math.cos(th);
+  let best = Infinity;
+  runners.forEach(r => { if (!r.gxy) return;
+    const dx = r.gxy[0] - c[0], dy = r.gxy[1] - c[1];
+    const f = Math.abs(dx * fx + dy * fy) - BUS.len / 2, sd = Math.abs(dx * fy - dy * fx) - BUS.wid / 2;
+    best = Math.min(best, Math.hypot(Math.max(0, f), Math.max(0, sd)));
+  });
+  return best;
+}
+const BUS_CLEAR = 3.5;   // a bus never gets closer than this to a runner
+function moveBuses(dt){
+  if (!BUSES.length || !map.getSource("buses")) return;
+  const fs = [], obs = [];
+  BUSES.forEach(b => {
+    // drive on, but wait (like traffic yielding) if that would bring the bus near a runner
+    const next = b.m - b.mph * MI / 3600 * dt * SIM;
+    if (busGap(next) >= BUS_CLEAR) b.m = next;
+    else if (busGap(b.m) < BUS_CLEAR) return;   // a runner is right beside it: don't draw it this moment
+    const s = besideAt(b.m, BUS_SIDE), brg = s.brg + 180;
+    fs.push(...busFeats(s.p, brg));
+    obs.push({ r: box(s.p, brg, BUS.len, BUS.wid)[0].map(c => toXY(c, O)), h: BUS.h * .95 });
+  });
+  BUS_OBS = obs;
+  map.getSource("buses").setData({ type: "FeatureCollection", features: fs });
+}
+
+let ready = false;
+map.on("load", async () => {
+  styleCity();
+  await buildCourse();
+  makeRunners();
+  document.getElementById("loading").remove();
+  ready = true;
+  resetRace();
+  requestAnimationFrame(frame);
+  // keep the building depth data fresh as you zoom/pan and new map tiles arrive
+  map.on("sourcedata", e => { if (e.sourceId === vecSrc && e.tile) scheduleBldIndex(); });
+});
+
+// ---------- runners ----------
+const PER_ROW = 3, ROWS = [];
+runners.forEach((r, i) => { const row = Math.floor(i / PER_ROW); (ROWS[row] = ROWS[row] || []).push(i); });
+function makeRunners(){
+  runners.forEach((r, i) => {
+    const row = Math.floor(i / PER_ROW);
+    r.id = i; r.phase = i * 1.7; r.slot = { row, col: (i % PER_ROW) - (ROWS[row].length - 1) / 2 };
+    const el = document.createElement("div");
+    el.className = "rw"; el.style.setProperty("--c", r.jersey);
+    el.innerHTML = `<div class="halo"></div><div class="spr v-side">${sideSVG(r, "m"+i)}${fbSVG(r, "m"+i, true)}${fbSVG(r, "m"+i, false)}</div><div class="pill">${r.bib}</div>`;
+    el.addEventListener("click", e => { e.stopPropagation(); select(i, false); });
+    r.el = el; r.spr = el.querySelector(".spr"); r.ux = 1; r.uy = 0;
+    r.marker = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(COURSE[0]).addTo(map);
+  });
+  document.getElementById("onCourse").textContent = runners.length + " on course";
+}
+
+// ---------- state ----------
+let elapsed = 0, racing = false, sel = 0, follow = false, chase = false, cardOpen = false;
+let cdTimers = [], toastT = 0;
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s/3600) + ":" + String(Math.floor(s%3600/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0"); };
+const ms = s => { s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
+const ord = n => n + (["th","st","nd","rd"][(n%100-20)%10] || ["th","st","nd","rd"][n%100] || "th");
+const ranked = () => [...runners].sort((a, b) => (b.total - a.total) || (a.id - b.id));
+const angDiff = (to, from) => ((to - from + 540) % 360) - 180;
+function toast(msg, ms_){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); if (ms_) toastT = setTimeout(() => t.classList.remove("show"), ms_); }
+
+
+function resetRace(){
+  cdTimers.forEach(clearTimeout); cdTimers = [];
+  racing = false; elapsed = 0;
+  $("map").classList.add("idle");
+  runners.forEach(r => { r.m = 0; r.total = 0; r.cur = r.mph; });
+  BUSES.forEach((bus, k) => { bus.m = LEN * (0.2 + k * 0.31); });
+  // back to the opening shot
+  zoomBias = 0; cam0 = null; holdUntil = 0; camPitch = VIEW.pitch; camBrgT = null; camOcc = 0;
+  map.jumpTo({ center: VIEW.center, zoom: VIEW.zoom, pitch: VIEW.pitch, bearing: VIEW.bearing });
+  follow = false; chase = false;
+  closeCard();
+  const box = $("count"); box.innerHTML = "";
+  ["3", "2", "1", "GO!"].forEach((s, k) => cdTimers.push(setTimeout(() => {
+    box.innerHTML = `<span>${s}</span>`;
+    if (s === "GO!") { racing = true; $("map").classList.remove("idle"); }
+  }, 1500 + k * 1000)));
+  cdTimers.push(setTimeout(() => { box.innerHTML = ""; }, 1500 + 4 * 1000));
+}
+
+function select(i, lock){
+  sel = i; follow = lock; cardOpen = true;
+  if (!lock) chase = false;
+  const r = runners[i];
+  $("card").classList.remove("hide");
+  const av = $("cAv");
+  av.textContent = r.name.split(" ").map(w => w[0]).join(""); av.style.background = r.jersey;
+  $("cName").textContent = r.name;
+  $("cMeta").textContent = "Bib " + r.bib + " · " + r.home;
+  runners.forEach(x => x.el.classList.toggle("sel", x.id === i));
+  updateBtns(); updateCard(); board();
+}
+function closeCard(){
+  cardOpen = false; follow = false; chase = false;
+  $("card").classList.add("hide"); runners.forEach(x => x.el && x.el.classList.remove("sel"));
+  updateBtns(); board();
+}
+function updateCard(){
+  if (!cardOpen) return;
+  const r = runners[sel];
+  $("cPos").textContent = ord(ranked().indexOf(r) + 1);
+  $("cDist").textContent = (Math.max(0, r.total) / MI).toFixed(2) + " mi";
+  $("cPace").textContent = racing ? ms(3600 / r.cur) + " /mi" : "—";
+  $("cLaps").textContent = Math.floor(Math.max(0, r.total) / LEN);
+}
+function updateBtns(){
+  $("b3d").classList.toggle("on", map.getPitch() > 5);
+}
+function board(){
+  const list = ranked(), lead = list[0];
+  $("rows").innerHTML = list.map((r, k) => {
+    const gap = k === 0 ? (racing ? "Leader" : "Start line") : "+" + ms((lead.total - r.total) / MI / (r.cur || r.mph) * 3600);
+    return `<button type="button" class="row ${r.id === sel && cardOpen ? "sel" : ""}" data-i="${r.id}">
+      <span class="pos">${k+1}</span><span class="dot" style="background:${r.jersey}"></span>
+      <span class="nm">${r.name}<small>Bib ${r.bib} · ${r.home}</small></span>
+      <span class="rt">${(Math.max(0, r.total) / MI).toFixed(2)} mi<small>${gap}</small></span></button>`;
+  }).join("");
+}
+$("rows").addEventListener("click", e => { const b = e.target.closest(".row"); if (b && ready) select(+b.dataset.i, false); });
+
+// ---------- depth: true 3D line of sight from the camera ----------
+// Where the camera sits, in local metres (same math MapLibre uses for its 3D view).
+function cameraPos(){
+  const c = map.getCenter(), z = map.getZoom(), pitch = rad(map.getPitch()), brg = rad(map.getBearing());
+  const tr = map.transform || {}, H = map.getContainer().clientHeight;
+  const fov = typeof tr._fov === "number" ? tr._fov : 0.6435011087932844;
+  const ctc = (typeof tr.cameraToCenterDistance === "number" && tr.cameraToCenterDistance > 0) ? tr.cameraToCenterDistance : 0.5 / Math.tan(fov / 2) * H;
+  const ppm = ppmAt([c.lng, c.lat]) || 512 * Math.pow(2, z) / (40075016.686 * Math.cos(rad(c.lat)));
+  const d = ctc / ppm, q = toXY([c.lng, c.lat], O), back = Math.sin(pitch) * d;
+  return { x: q[0] - Math.sin(brg) * back, y: q[1] - Math.cos(brg) * back, z: Math.max(1, Math.cos(pitch) * d) };
+}
+// last spot (0..1 from camera to P) where the ground line camera->P is inside the ring; 1 if P is inside
+function lastExit(cx, cy, px, py, ring){
+  let tmax = -1, ins = false;
+  const dx = px - cx, dy = py - cy;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > py) !== (b[1] > py) && px < (b[0]-a[0]) * (py-a[1]) / (b[1]-a[1]) + a[0]) ins = !ins;
+    const ex = b[0]-a[0], ey = b[1]-a[1], den = dx*ey - dy*ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((a[0]-cx)*ey - (a[1]-cy)*ex) / den, u = ((a[0]-cx)*dy - (a[1]-cy)*dx) / den;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1 && t > tmax) tmax = t;
+  }
+  return ins ? 1 : tmax;
+}
+// How many metres up from the ground at spot P (local metres) are hidden behind buildings / buses.
+// The sight line to height z drops from the camera to P; a block of height h hides it if the
+// line is still below h where it leaves the block. That gives the hidden height exactly.
+function hiddenHeight(px, py, cam){
+  let best = 0;
+  const cz = cam.z;
+  const test = (ring, h) => {
+    const t1 = lastExit(cam.x, cam.y, px, py, ring);
+    if (t1 <= 0) return;
+    const hz = t1 >= 1 ? h : (h - cz * (1 - t1)) / t1;
+    if (hz > best) best = hz;
+  };
+  BUS_OBS.forEach(o => test(o.r, o.h));
+  if (!BIDX || !BIDX.list.length) return best;
+  // only the end of the sight line is low enough to touch a building
+  const t0 = cz > BIDX.maxH ? 1 - BIDX.maxH / cz : 0;
+  const L = Math.hypot(px - cam.x, py - cam.y), CELL = BIDX.CELL;
+  const n = Math.ceil(L * (1 - t0) / (CELL * 0.5)) + 1, tick = ++BIDX.tick;
+  if (tick > 4e9) { BIDX.stamp.fill(0); BIDX.tick = 1; }
+  for (let k = 0; k <= n; k++) {
+    const t = t0 + (1 - t0) * k / n, x = cam.x + (px - cam.x) * t, y = cam.y + (py - cam.y) * t;
+    const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const arr = BIDX.grid.get((gx + ox) + "," + (gy + oy)); if (!arr) continue;
+      for (const id of arr) {
+        if (BIDX.stamp[id] === tick) continue; BIDX.stamp[id] = tick;
+        const b = BIDX.list[id];
+        if (b.h <= best) continue;
+        test(b.r, b.h);
+      }
+    }
+  }
+  return best;
+}
+// pixels per metre at a spot (sideways to the view, so it's the true perspective scale)
+function ppmAt(p){
+  const th = rad(map.getBearing() + 90), q = toLL([Math.sin(th) * 10, Math.cos(th) * 10], p);
+  const A = map.project(p), B = map.project(q); return Math.hypot(B.x - A.x, B.y - A.y) / 10;
+}
+// where the figure sits inside its picture (feet / head), used to cut him off at the right height
+const FEET = 0.105, BODY = 0.785;
+
+// ---------- animation loop ----------
+let last = performance.now(), boardT = 0, markT = 0;
+const PACK_BACK = 2.6, PACK_SIDE = 1.7;   // start group spacing in metres (rows behind, side by side)
+function frame(now){
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (racing) elapsed += dt * SIM;
+  const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight;
+  const vfac = Math.max(0.45, Math.sin(rad(map.getPitch())));   // how tall upright things look at this tilt
+  moveBuses(dt);
+
+  runners.forEach(r => {
+    if (racing) {
+      r.cur = r.mph * (1 + .04 * Math.sin(elapsed / 90 + r.phase));
+      const step = r.cur * MI / 3600 * dt * SIM;
+      r.m += step; r.total += step;
+    }
+    // big group at the start line, melting into single file on the course line over the first ~200 m
+    const f = Math.max(0, 1 - Math.max(0, r.total) / 220);
+    const along = r.m - r.slot.row * PACK_BACK * f;
+    const c = pointAt(along), ahead = pointAt(along + 8);
+    r.geoB = geoBearing(c, ahead);
+    const sideM = r.slot.col * PACK_SIDE * f, th = rad(r.geoB + 90);
+    const p = sideM ? toLL([Math.sin(th) * sideM, Math.cos(th) * sideM], c) : c;
+    r.pos = p; r.gxy = toXY(p, O);
+    r.marker.setLngLat(p);
+    // face the way they're running, as seen on screen
+    const a = map.project(p), b = map.project(ahead), dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    // real size in metres, so he's in proportion to the buildings, trees and bus
+    const ppm = ppmAt(p) || 1;
+    const figPx = Math.max(RUNNER_MIN_PX, Math.min(150, RUNNER_HEIGHT_M * ppm * vfac));
+    const size = figPx / BODY / 1.38;
+    const drawnH = figPx / (ppm * vfac);   // metres his drawing covers (more than real if he's at the minimum size)
+    if (Math.abs(size - (r.size || 0)) > .25) { r.size = size; r.el.style.setProperty("--rs", size.toFixed(2) + "px"); }
+    if (len > .3) {
+      r.ux = dx / len; r.uy = dy / len;
+      const sideish = Math.abs(dx) > Math.abs(dy) * (r.view === "v-side" ? 0.6 : 1.0);
+      const view = sideish ? "v-side" : (dy < 0 ? "v-back" : "v-front");
+      if (view !== r.view) { r.spr.classList.remove("v-side", "v-back", "v-front"); r.spr.classList.add(view); r.view = view; }
+      if (Math.abs(dx) > len * 0.2) r.spr.classList.toggle("left", dx < 0);
+    }
+    r.el.style.zIndex = (cardOpen && r.id === sel) ? 9999 : Math.round(a.y + 2000);
+    r.sx = a.x; r.sy = a.y;
+  });
+  updateCamera(dt, W, H);
+  const cam = cameraPos();
+  // hide the runners a building (or a bus) stands in front of: the whole runner, number and all
+  runners.forEach(r => {
+    const a = map.project(r.pos), on = a.x > -80 && a.x < W + 80 && a.y > -40 && a.y < H + 200;
+    let hid = 0;
+    if (on) {
+      const ppm = ppmAt(r.pos) || 1, drawnH = (r.size * 1.38 * BODY) / (ppm * vfac);
+      hid = Math.min(1, hiddenHeight(r.gxy[0], r.gxy[1], cam) / drawnH);
+    }
+    const key = hid >= HIDE_AT ? 1 : Math.round(hid * 200) / 200;
+    if (key !== r.hid) {
+      r.hid = key;
+      r.el.classList.toggle("gone", key >= 1);
+      r.el.style.setProperty("--hide", (key > 0 && key < 1 ? (FEET + BODY * key) * 100 : 0).toFixed(1) + "%");
+    }
+  });
+  // mile markers and the start banner hide behind buildings too
+  markT += dt;
+  if (markT > .2) {
+    markT = 0;
+    courseMarkers.forEach(mk => {
+      const ll = mk.getLngLat().toArray(), s = map.project(ll), el = mk.getElement();
+      if (s.x < -60 || s.x > W + 60 || s.y < -60 || s.y > H + 60) return;
+      const q = toXY(ll, O), tall = (el.offsetHeight || 26) * .4 / ((ppmAt(ll) || 1) * vfac);
+      el.style.opacity = hiddenHeight(q[0], q[1], cam) > tall ? 0 : 1;
+    });
+  }
+
+  $("clock").textContent = fmt(elapsed);
+  updateCard();
+  boardT += dt;
+  if (boardT > .5) { boardT = 0; board(); }
+  requestAnimationFrame(frame);
+}
+const HIDE_AT = 0.4;   // once this much of a runner is behind a building, he's hidden completely
+
+// ---------- movie camera ----------
+let autoCam = AUTO_CAM, holdUntil = 0, zoomBias = 0, camPitch = START_VIEW.pitch, cam0 = null, camBrgT = null, camOcc = 0;
+const MERC_C = 40075016.686;
+function updateCamera(dt, W, H){
+  if (!autoCam || !ready || performance.now() < holdUntil) { cam0 = null; return; }
+  if (!racing && elapsed === 0) { cam0 = null; return; }   // hold the opening shot until GO
+  const brg = rad(map.getBearing()), ux = Math.cos(brg), uy = -Math.sin(brg), fx = Math.sin(brg), fy = Math.cos(brg);
+  // middle of the group, and how far they're spread across the screen and into the distance
+  let cx = 0, cy = 0; runners.forEach(r => { cx += r.gxy[0]; cy += r.gxy[1]; }); cx /= runners.length; cy /= runners.length;
+  let u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  runners.forEach(r => { const dx = r.gxy[0] - cx, dy = r.gxy[1] - cy, u = dx * ux + dy * uy, v = dx * fx + dy * fy;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); });
+  const pitch = rad(camPitch), spanU = (u1 - u0) + 40, spanV = (v1 - v0) + 40;
+  const ppmWant = Math.min(0.62 * W / spanU, 0.42 * H / (spanV * Math.max(0.35, Math.cos(pitch))));
+  const lat = toLL([cx, cy], O)[1];
+  // if buildings hide most of them, rise up (zoom out) to see over the rooftops
+  const share = runners.filter(r => r.hid >= 1).length / runners.length;
+  camOcc += (share - camOcc) * (1 - Math.exp(-dt / 0.8));
+  const occ = Math.max(0, camOcc - 0.12) / 0.88;
+  let zWant = Math.log2(ppmWant * MERC_C * Math.cos(rad(lat)) / 512) + zoomBias - 2 * occ;
+  zWant = Math.max(CAM_MIN_ZOOM, Math.min(CAM_MAX_ZOOM, zWant));
+  // keep the group a little below the middle of the screen, like the opening shot
+  const lead = (H * 0.12) / (512 * Math.pow(2, zWant) / (MERC_C * Math.cos(rad(lat)))) / Math.max(0.35, Math.cos(pitch));
+  const want = [cx + (v0 + v1) / 2 * fx + (u0 + u1) / 2 * ux + fx * lead, cy + (v0 + v1) / 2 * fy + (u0 + u1) / 2 * uy + fy * lead];
+  if (!cam0) { const c = map.getCenter(); cam0 = { xy: toXY([c.lng, c.lat], O), z: map.getZoom(), p: map.getPitch(), b: map.getBearing() }; }
+  // look the way the middle of the pack is heading, lined up with the street grid; only turn when the course really turns
+  if (CAM_TURNS) {
+    const mid = runners.slice().sort((a, b) => a.total - b.total)[runners.length >> 1];
+    const hd = geoBearing(pointAt(mid.m - 10), pointAt(mid.m + 30));
+    if (camBrgT == null) camBrgT = cam0.b;
+    if (Math.abs(angDiff(hd, camBrgT)) > 50) {
+      let best = camBrgT, bd = 1e9;
+      for (let k = 0; k < 4; k++) { const c = VIEW.bearing + k * 90, d = Math.abs(angDiff(hd, c)); if (d < bd) { bd = d; best = c; } }
+      camBrgT = ((best + 540) % 360) - 180;
+    }
+    cam0.b += angDiff(camBrgT, cam0.b) * (1 - Math.exp(-dt / (CAM_EASE * 0.7)));
+  }
+  const k = 1 - Math.exp(-dt / CAM_EASE), kz = 1 - Math.exp(-dt / (CAM_EASE * 1.6));
+  cam0.xy = [cam0.xy[0] + (want[0] - cam0.xy[0]) * k, cam0.xy[1] + (want[1] - cam0.xy[1]) * k];
+  cam0.z += (zWant - cam0.z) * kz;
+  cam0.p += (Math.max(0, camPitch - 28 * occ) - cam0.p) * (1 - Math.exp(-dt / 1.2));   // tilt down to see over rooftops when they're hidden
+  map.jumpTo({ center: toLL(cam0.xy, O), zoom: cam0.z, pitch: cam0.p, bearing: cam0.b });
+}
+// you take over: the camera waits, then drifts back to the runners
+["dragstart", "wheel", "touchstart", "rotatestart", "pitchstart", "zoomstart"].forEach(ev => map.on(ev, e => {
+  if (e && e.originalEvent) { holdUntil = performance.now() + 8000; cam0 = null; }
+}));
+
+// ---------- controls ----------
+const ease = o => map.easeTo(Object.assign({ duration: 700 }, o));
+function updateAutoBtn(){ $("bAuto").classList.toggle("on", autoCam); }
+$("cX").addEventListener("click", closeCard);
+$("chipAll").addEventListener("click", () => { if (!ready) return; zoomBias = 0; holdUntil = performance.now() + 1100; cam0 = null; camPitch = VIEW.pitch;
+  ease({ center: VIEW.center, zoom: VIEW.zoom, pitch: VIEW.pitch, bearing: VIEW.bearing, duration: 1000 }); });
+$("b3d").addEventListener("click", () => {
+  camPitch = map.getPitch() > 5 ? 0 : (VIEW.pitch > 5 ? VIEW.pitch : 58);
+  if (!autoCam || !racing) ease({ pitch: camPitch });
+});
+map.on("pitchend", updateBtns);
+// with the movie camera on, + / − push it in closer or pull it back
+$("bIn").addEventListener("click", () => { if (autoCam && racing) zoomBias = Math.min(2, zoomBias + .5); else ease({ zoom: Math.min(20, map.getZoom() + 1) }); });
+$("bOut").addEventListener("click", () => { if (autoCam && racing) zoomBias = Math.max(-3, zoomBias - .5); else ease({ zoom: Math.max(12, map.getZoom() - 1) }); });
+$("bAuto").addEventListener("click", () => { autoCam = !autoCam; holdUntil = 0; cam0 = null; updateAutoBtn(); toast(autoCam ? "Movie camera on" : "Movie camera off: the map stays where you put it", 2500); });
+updateAutoBtn();
+$("bRestart").addEventListener("click", () => { if (ready) resetRace(); });
+$("bLock").addEventListener("click", async () => {
+  if (!ready) return;
+  ready = false;
+  cdTimers.forEach(clearTimeout); racing = false;
+  const c = map.getCenter();
+  VIEW = { center: [+c.lng.toFixed(5), +c.lat.toFixed(5)], zoom: +map.getZoom().toFixed(2), pitch: +map.getPitch().toFixed(1), bearing: +map.getBearing().toFixed(1) };
+  try { localStorage.setItem("marathonView", JSON.stringify({ base: JSON.stringify(START_VIEW), view: VIEW })); } catch (e) {}
+  toast("Drawing a new course for this view…", 0);
+  camPitch = VIEW.pitch;
+  await buildCourse();
+  ready = true;
+  resetRace();
+  toast("View locked. To make it permanent, set START_VIEW to: " + JSON.stringify(VIEW), 15000);
+});
+}
+</script>
+</body>
+</html>

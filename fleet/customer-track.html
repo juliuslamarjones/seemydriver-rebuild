@@ -7,8 +7,11 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet" />
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+    <script src="/js/smd-city3d.js?v=83"></script>
+    <script src="/js/smd-eyes.js?v=1"></script>
     <style>
         body { background-color: #090a0f; color: #f5f5f5; font-family: system-ui, -apple-system, sans-serif; }
         .smd-driver-pin {
@@ -26,7 +29,7 @@
 <body class="h-screen w-screen overflow-hidden flex flex-col bg-[#090a0f]">
     <header class="z-20 bg-[#12141c]/95 backdrop-blur border-b border-neutral-800 px-4 py-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-            <span class="text-lg">??</span>
+            <span class="text-lg">👀</span>
             <div class="truncate">
                 <div class="font-black text-sm text-white leading-tight">SeeMy<span class="text-amber-400">Driver</span> <span class="text-neutral-400 font-semibold text-xs">Live</span></div>
                 <div id="lbl-driver-sub" class="text-[11px] text-neutral-400 truncate">Waiting for driver location...</div>
@@ -122,8 +125,15 @@
             document.getElementById("btn-sms-driver").href = "sms:" + driverPhone;
         }
 
+        const S3 = window.SMD3D || null;
+        let routeCoords = null, follow = true, camB = null, chaseAfter = 0, drone = null;
         function setRouteGeoJson(geojson) {
             if (!map || !map.getSource("smd-route")) return;
+            if (S3 && geojson && geojson.coordinates) {
+                const first = !routeCoords;
+                routeCoords = geojson.coordinates;
+                if (first) { try { S3.plantTrees(map, routeCoords, driverCoords || routeCoords[0]); } catch (e) {} }
+            }
             map.getSource("smd-route").setData({
                 type: "FeatureCollection",
                 features: geojson ? [{ type: "Feature", geometry: geojson }] : []
@@ -177,19 +187,36 @@
             const center = driverCoords || destCoords || [-95.3698, 29.7604];
             map = new mapboxgl.Map({
                 container: "customer-map",
-                style: "mapbox://styles/mapbox/dark-v11",
+                style: S3 ? S3.STYLE : "mapbox://styles/mapbox/dark-v11",
                 center: center,
-                zoom: 14,
-                pitch: 50,
+                zoom: S3 ? 16.5 : 14,
+                pitch: S3 ? 60 : 50,
+                maxPitch: 70,
                 bearing: -15
             });
+            if (S3) S3.dress(map);
+            // DRONE camera: follows the truck; drag to fly around it, pinch to climb / drop, DRONE button = fly-over
+            if (S3) {
+                drone = S3.drone(map, { zoom: 18.3, pitch: 60, onButton: () => { follow = true; chaseAfter = 0; } });
+                drone.button();
+                const chase = () => {
+                    requestAnimationFrame(chase);
+                    if (!driverMarker || !follow || Date.now() < chaseAfter) { drone.release(); return; }
+                    const p = driverMarker.getLngLat();
+                    drone.flat = !is3D;
+                    if (routeCoords) S3.keepTrees(map, routeCoords, [p.lng, p.lat]);
+                    drone.track({ lng: p.lng, lat: p.lat, bearing: driverMarker.brg || 0 });
+                };
+                requestAnimationFrame(chase);
+            }
             map.addControl(new mapboxgl.NavigationControl(), "top-left");
             map.on("load", () => {
                 map.addSource("smd-route", {
                     type: "geojson",
                     data: { type: "FeatureCollection", features: [] }
                 });
-                map.addLayer({
+                if (S3) S3.routeLayers(map, "smd-route", "smd-route-line");
+                else map.addLayer({
                     id: "smd-route-line",
                     type: "line",
                     source: "smd-route",
@@ -206,9 +233,9 @@
         function ensureDestMarker() {
             if (!map || !destCoords) return;
             if (!destMarker) {
-                const el = document.createElement("div");
-                el.className = "smd-dest-pin";
-                destMarker = new mapboxgl.Marker(el).setLngLat(destCoords).addTo(map);
+                const el = S3 ? S3.pinElement("DROP-OFF") : document.createElement("div");
+                if (!S3) el.className = "smd-dest-pin";
+                destMarker = new mapboxgl.Marker({ element: el }).setLngLat(destCoords).addTo(map);
             } else {
                 destMarker.setLngLat(destCoords);
             }
@@ -217,9 +244,13 @@
         function ensureDriverMarker() {
             if (!map || !driverCoords) return;
             if (!driverMarker) {
+                if (S3) {
+                    driverMarker = S3.vehicleMarker(map, { kind: window.SMD_VEHICLE_KIND || "monster", colors: window.SMD_VEHICLE_COLORS || null, glide: true }).setLngLat(driverCoords);
+                    return;
+                }
                 const el = document.createElement("div");
                 el.className = "smd-driver-pin";
-                driverMarker = new mapboxgl.Marker(el).setLngLat(driverCoords).addTo(map);
+                driverMarker = new mapboxgl.Marker({ element: el }).setLngLat(driverCoords).addTo(map);
             } else {
                 driverMarker.setLngLat(driverCoords);
             }
@@ -232,6 +263,7 @@
                 bounds.extend(driverCoords);
                 bounds.extend(destCoords);
                 map.fitBounds(bounds, { padding: 80, maxZoom: 16, duration: immediate ? 0 : 800 });
+                if (!immediate) follow = false;
             } else if (driverCoords) {
                 map.flyTo({ center: driverCoords, zoom: 15, duration: immediate ? 0 : 800 });
             } else if (destCoords) {
@@ -242,7 +274,7 @@
         window.smdToggle3D = function() {
             if (!map) return;
             is3D = !is3D;
-            map.easeTo({ pitch: is3D ? 50 : 0, bearing: is3D ? -15 : 0, duration: 500 });
+            map.easeTo({ pitch: is3D ? (S3 ? 60 : 50) : 0, bearing: is3D ? (S3 && camB != null ? camB : -15) : 0, duration: 500 });
             document.getElementById("btn-3d").textContent = is3D ? "3D: ON" : "2D: ON";
         };
 
@@ -252,7 +284,8 @@
 
         window.smdRecenter = function() {
             if (!map || !driverCoords) return;
-            map.flyTo({ center: driverCoords, zoom: 16, pitch: is3D ? 50 : 0, duration: 700 });
+            follow = true; chaseAfter = Date.now() + 800; if (drone) drone.recenter();
+            map.flyTo({ center: driverMarker && driverMarker.getLngLat ? driverMarker.getLngLat() : driverCoords, zoom: S3 ? 18.3 : 16, pitch: is3D ? (S3 ? 60 : 50) : 0, duration: 700 });
         };
 
         initMap();
@@ -282,7 +315,8 @@
                     pill.className = "shrink-0 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-black px-2.5 py-1 rounded-full";
                     if (!hasInitialFit) {
                         hasInitialFit = true;
-                        fitBothInternal(false);
+                        if (S3) { follow = true; chaseAfter = Date.now() + 1000; map.flyTo({ center: driverCoords, zoom: 18.3, pitch: 60, duration: 900 }); }
+                        else fitBothInternal(false);
                     }
                     refreshRouteAndEta();
                 }

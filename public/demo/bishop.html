@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Bishop Pest &amp; Termite Control – Fleet Command</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* ================= WHITE-LABEL BRAND COLORS ================= */
+:root{
+  --navy:#12305f;     /* main brand color */
+  --gold:#c9962b;     /* crown / highlight */
+  --green:#4f8a2f;    /* grass swoosh / "on route" */
+  --cream:#f7f2e4;    /* panels */
+  --ink:#0d1b33;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;font-family:Inter,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);background:#0d1b33}
+#map{position:absolute;inset:0}
+button{font-family:inherit;cursor:pointer}
+
+/* ---------- header ---------- */
+header{position:absolute;top:0;left:0;right:0;z-index:20;background:var(--cream);
+  padding:calc(env(safe-area-inset-top) + 9px) 14px 9px;display:flex;align-items:center;gap:10px;
+  box-shadow:0 4px 20px rgba(0,0,0,.35)}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:5px;
+  background:linear-gradient(90deg,var(--green),#8cbf4f 45%,var(--gold) 100%)}
+.crown svg{width:46px;height:38px;display:block}
+.bname{font-family:Cinzel,Georgia,serif;font-weight:800;color:var(--navy);font-size:23px;line-height:.95;letter-spacing:.5px}
+.bname small{display:block;font-family:Georgia,serif;font-style:italic;font-weight:600;font-size:11.5px;letter-spacing:0;color:#3a4a66;margin-top:3px}
+.hright{margin-left:auto;text-align:right}
+.live{display:inline-flex;align-items:center;gap:6px;background:var(--navy);color:#fff;font-size:10.5px;font-weight:800;padding:5px 9px;border-radius:999px;letter-spacing:.8px}
+.live i{width:7px;height:7px;border-radius:50%;background:#5fe36a;box-shadow:0 0 8px #5fe36a;animation:p 1.3s infinite}
+@keyframes p{50%{opacity:.3}}
+.clock{font-size:11px;color:#56627a;margin-top:4px;font-weight:700}
+
+/* ---------- stats ---------- */
+.stats{position:absolute;z-index:15;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 72px);display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.stat{background:rgba(13,27,51,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(201,150,43,.35);border-radius:12px;padding:7px 8px;color:#fff}
+.stat b{display:block;font-size:19px;font-weight:800;line-height:1.1}
+.stat span{font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#c9d3e6}
+.stat.g b{color:#7ad46b}.stat.y b{color:#f0c35a}
+
+/* ---------- map buttons ---------- */
+.fab{position:absolute;right:12px;z-index:15;width:46px;height:46px;border-radius:14px;border:none;background:var(--cream);color:var(--navy);
+  box-shadow:0 4px 14px rgba(0,0,0,.35);font-size:20px;font-weight:800;display:grid;place-items:center}
+#btnFleet{top:calc(env(safe-area-inset-top) + 136px)}
+#btnTour{top:calc(env(safe-area-inset-top) + 190px);font-size:11px;line-height:1.05}
+#btnTour.on{background:var(--gold);color:#fff}
+
+/* ---------- bottom fleet drawer ---------- */
+.drawer{position:absolute;left:0;right:0;bottom:0;z-index:20;background:var(--cream);border-radius:20px 20px 0 0;
+  padding:10px 0 calc(env(safe-area-inset-bottom) + 10px);box-shadow:0 -8px 28px rgba(0,0,0,.35);transition:transform .35s ease}
+.drawer.hide{transform:translateY(110%)}
+.dtitle{display:flex;justify-content:space-between;align-items:center;padding:0 16px 8px;font-weight:800;font-size:14px;color:var(--navy)}
+.dtitle span{font-size:11px;color:#6b7690;font-weight:700}
+.chips{display:flex;gap:9px;overflow-x:auto;padding:2px 14px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;min-width:138px;background:#fff;border:2px solid transparent;border-radius:14px;padding:9px 11px;text-align:left;box-shadow:0 2px 8px rgba(18,48,95,.12)}
+.chip.sel{border-color:var(--gold)}
+.chip .t{display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--navy)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0}
+.dot.s{background:var(--gold)}
+.chip .d{font-size:12px;color:#33405a;margin-top:3px;font-weight:600}
+.chip .e{font-size:11px;color:#6b7690;margin-top:2px}
+.pw{text-align:center;font-size:10px;color:#8a93a8;margin-top:8px}
+.pw b{color:var(--navy)}
+
+/* ---------- truck detail card ---------- */
+.card{position:absolute;left:0;right:0;bottom:0;z-index:25;background:#fff;border-radius:20px 20px 0 0;overflow:hidden;
+  box-shadow:0 -10px 30px rgba(0,0,0,.4);transform:translateY(110%);transition:transform .35s ease;padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
+.card.show{transform:none}
+.chead{background:var(--navy);color:#fff;display:flex;align-items:center;gap:11px;padding:13px 15px;position:relative}
+.chead::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--green),var(--gold))}
+.av{width:46px;height:46px;border-radius:50%;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:17px;border:2px solid #fff;flex-shrink:0}
+.chead .nm{font-weight:800;font-size:16px}
+.chead .sub{font-size:11.5px;color:#c9d3e6;margin-top:2px}
+.x{margin-left:auto;background:rgba(255,255,255,.12);border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:17px}
+.cbody{padding:13px 15px 0}
+.row{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.pill{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:4px 8px;border-radius:999px;background:#e5f2df;color:var(--green)}
+.pill.s{background:#fbf0d8;color:#a8761a}
+.job{font-weight:800;font-size:16px;margin-top:6px}
+.area{font-size:12.5px;color:#5b6680;margin-top:2px}
+.big{text-align:right}
+.big b{display:block;font-size:28px;font-weight:800;color:var(--navy);line-height:1}
+.big span{font-size:11px;color:#6b7690;font-weight:700}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.m{background:var(--cream);border-radius:12px;padding:8px 10px}
+.m b{display:block;font-size:17px;font-weight:800;color:var(--navy)}
+.m span{font-size:10px;font-weight:700;color:#6b7690;text-transform:uppercase;letter-spacing:.5px}
+.bar{height:8px;background:#e8ecf2;border-radius:9px;overflow:hidden}
+.bar div{height:100%;width:0;background:linear-gradient(90deg,var(--navy),var(--green),var(--gold));border-radius:9px}
+.steps{display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:#a2abbd;margin:6px 0 12px}
+.steps .on{color:var(--navy)}
+.acts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.act{border:none;border-radius:12px;padding:11px 6px;font-weight:800;font-size:12px;background:var(--cream);color:var(--navy)}
+.act.pri{background:var(--navy);color:#fff}
+.act.on{background:var(--gold);color:#fff}
+
+/* ---------- markers ---------- */
+.tk{position:relative;width:34px;height:60px;cursor:pointer}
+.tk .rot{position:absolute;inset:0;transition:transform .12s linear;filter:drop-shadow(0 5px 5px rgba(0,0,0,.55))}
+.tk .rot svg{width:100%;height:100%;display:block}
+.tk .tag{position:absolute;left:50%;top:-24px;transform:translateX(-50%);background:var(--navy);color:#fff;font-size:10px;font-weight:800;
+  padding:3px 6px;border-radius:7px;white-space:nowrap;border:1.5px solid var(--gold);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.tk.sel .tag{background:var(--gold);color:var(--navy);border-color:#fff}
+.tk.sel .rot{filter:drop-shadow(0 0 10px rgba(240,195,90,.95)) drop-shadow(0 5px 5px rgba(0,0,0,.55))}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--green);border:3px solid #fff;box-shadow:0 3px 9px rgba(0,0,0,.45)}
+
+/* ---------- loader / toast ---------- */
+#loader{position:absolute;inset:0;z-index:50;background:radial-gradient(circle at 50% 40%,#1c3f78,#0d1b33 70%);display:grid;place-items:center;color:#fff;text-align:center;transition:opacity .6s}
+#loader .crown svg{width:90px;height:74px;margin:0 auto 10px;animation:bob 1.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+#loader h2{font-family:Cinzel,Georgia,serif;font-size:30px;letter-spacing:1px}
+#loader p{color:#c9d3e6;font-size:13px;margin-top:8px}
+#lbar{width:220px;height:5px;background:rgba(255,255,255,.15);border-radius:9px;margin:16px auto 0;overflow:hidden}
+#lbar div{height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--gold));transition:width .3s}
+#toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 140px);transform:translate(-50%,-20px);opacity:0;z-index:60;
+  background:var(--navy);color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:700;border:1.5px solid var(--gold);transition:.3s;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.maplibregl-ctrl-bottom-right{bottom:150px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- loader -->
+<div id="loader"><div>
+  <div class="crown"><svg viewBox="0 0 64 52"><use href="#crownSym"/></svg></div>
+  <h2 id="lName">BISHOP</h2>
+  <p id="lMsg">Connecting to your fleet…</p>
+  <div id="lbar"><div></div></div>
+</div></div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="crownSym" viewBox="0 0 64 52">
+      <path d="M6 40 L3 12 L18 24 L32 4 L46 24 L61 12 L58 40 Z" fill="#c9962b" stroke="#7a5512" stroke-width="2.2" stroke-linejoin="round"/>
+      <rect x="6" y="40" width="52" height="8" rx="2" fill="#a97a1f" stroke="#7a5512" stroke-width="2"/>
+      <circle cx="3" cy="12" r="3.4" fill="#e6c26a" stroke="#7a5512" stroke-width="1.5"/>
+      <circle cx="32" cy="4" r="3.6" fill="#e6c26a" stroke="#7a5512" stroke-width="1.5"/>
+      <circle cx="61" cy="12" r="3.4" fill="#e6c26a" stroke="#7a5512" stroke-width="1.5"/>
+      <circle cx="32" cy="30" r="4" fill="#12305f"/>
+      <circle cx="17" cy="33" r="2.6" fill="#4f8a2f"/><circle cx="47" cy="33" r="2.6" fill="#4f8a2f"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="crown"><svg viewBox="0 0 64 52"><use href="#crownSym"/></svg></div>
+  <div class="bname" id="bName">BISHOP<small id="bTag">Pest &amp; Termite Control, Inc. · Since 1979</small></div>
+  <div class="hright">
+    <div class="live"><i></i>FLEET LIVE</div>
+    <div class="clock" id="clock">--:--</div>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stat"><b id="stTrucks">10</b><span>Trucks</span></div>
+  <div class="stat g"><b id="stRoute">0</b><span>On route</span></div>
+  <div class="stat y"><b id="stSite">0</b><span>On site</span></div>
+  <div class="stat"><b id="stJobs">0</b><span>Jobs today</span></div>
+</div>
+
+<button class="fab" id="btnFleet" title="Whole fleet">⤢</button>
+<button class="fab" id="btnTour" title="Drone tour">DRONE<br>TOUR</button>
+
+<div class="drawer" id="drawer">
+  <div class="dtitle">Your fleet <span id="dsub">Tap a truck to track it</span></div>
+  <div class="chips" id="chips"></div>
+  <div class="pw">Live fleet tracking powered by <b>SeeMyDriver</b></div>
+</div>
+
+<div class="card" id="card">
+  <div class="chead">
+    <div class="av" id="cAv">MR</div>
+    <div><div class="nm" id="cName">Driver</div><div class="sub" id="cSub">Truck</div></div>
+    <button class="x" id="cClose">✕</button>
+  </div>
+  <div class="cbody">
+    <div class="row">
+      <div>
+        <span class="pill" id="cPill">En route</span>
+        <div class="job" id="cJob">Job</div>
+        <div class="area" id="cArea">Area</div>
+      </div>
+      <div class="big"><b id="cEta">--</b><span id="cEtaL">ETA</span></div>
+    </div>
+    <div class="metrics">
+      <div class="m"><b id="cSpd">--</b><span>MPH</span></div>
+      <div class="m"><b id="cMi">--</b><span>Miles left</span></div>
+      <div class="m"><b id="cDone">--</b><span>Jobs done</span></div>
+    </div>
+    <div class="bar"><div id="cBar"></div></div>
+    <div class="steps"><span id="k1">Dispatched</span><span id="k2">En route</span><span id="k3">On site</span><span id="k4">Complete</span></div>
+    <div class="acts">
+      <button class="act on" id="aFollow">🎥 Follow</button>
+      <button class="act pri" id="aLink">📲 Text link</button>
+      <button class="act" id="aCall">📞 Call</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* =====================================================================
+   WHITE-LABEL CONFIG — duplicate this file and change only this block
+   ===================================================================== */
+const BRAND = {
+  name: "BISHOP",
+  tagline: "Pest & Termite Control, Inc. · Since 1979",
+  short: "Bishop",
+  colors: { navy:"#12305f", gold:"#c9962b", green:"#4f8a2f" },
+  truckBody: "#ffffff",
+  center: [-95.30, 30.16]
+};
+
+const JOBS = ["Quarterly pest service","Termite inspection","Mosquito treatment","Rodent exclusion",
+              "Flea & tick treatment","Termite bait station check","Fire ant treatment","New home pest plan",
+              "Roach treatment","Spider & wasp service"];
+
+const FLEET = [
+  { id:"B-01", driver:"Mike R.",    town:"Splendora",     a:[-95.1610,30.2330], b:[-95.1980,30.2120] },
+  { id:"B-02", driver:"Carlos D.",  town:"Porter",        a:[-95.2360,30.1060], b:[-95.2050,30.1350] },
+  { id:"B-03", driver:"Jason T.",   town:"New Caney",     a:[-95.2180,30.1520], b:[-95.1700,30.1600] },
+  { id:"B-04", driver:"Andre W.",   town:"Kingwood",      a:[-95.1890,30.0500], b:[-95.2400,30.0560] },
+  { id:"B-05", driver:"Tyler B.",   town:"Humble",        a:[-95.2620,29.9990], b:[-95.2250,30.0200] },
+  { id:"B-06", driver:"Luis G.",    town:"Atascocita",    a:[-95.1830,30.0010], b:[-95.1500,29.9850] },
+  { id:"B-07", driver:"Ray M.",     town:"Conroe",        a:[-95.4560,30.3120], b:[-95.4900,30.3400] },
+  { id:"B-08", driver:"Kevin P.",   town:"The Woodlands", a:[-95.4600,30.1650], b:[-95.5100,30.1800] },
+  { id:"B-09", driver:"Darnell J.", town:"Spring",        a:[-95.4170,30.0800], b:[-95.3700,30.0600] },
+  { id:"B-10", driver:"Brandon S.", town:"Cleveland",     a:[-95.0850,30.3410], b:[-95.0600,30.3200] }
+];
+/* ===================================================================== */
+
+// apply brand
+const rs = document.documentElement.style;
+rs.setProperty('--navy',BRAND.colors.navy); rs.setProperty('--gold',BRAND.colors.gold); rs.setProperty('--green',BRAND.colors.green);
+document.getElementById('bName').firstChild.textContent = BRAND.name;
+document.getElementById('bTag').textContent = BRAND.tagline;
+document.getElementById('lName').textContent = BRAND.name;
+document.getElementById('stTrucks').textContent = FLEET.length;
+const $ = id => document.getElementById(id);
+
+/* ---------- geo helpers ---------- */
+const R=6371000, rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
+const dist=(a,b)=>{const dLa=rad(b[1]-a[1]),dLo=rad(b[0]-a[0]);const h=Math.sin(dLa/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+const brg=(a,b)=>{const y=Math.sin(rad(b[0]-a[0]))*Math.cos(rad(b[1]));const x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));return (deg(Math.atan2(y,x))+360)%360;};
+const angD=(a,b)=>((b-a+540)%360)-180;
+
+function along(t, d){                 // position + heading at distance d along truck route
+  const c=t.cum; let lo=1, hi=c.length-1;
+  while(lo<hi){const m=(lo+hi)>>1; if(c[m]<d) lo=m+1; else hi=m;}
+  const i=Math.max(1,lo), A=t.coords[i-1], B=t.coords[i], seg=(c[i]-c[i-1])||1, f=Math.min(1,Math.max(0,(d-c[i-1])/seg));
+  return {p:[A[0]+(B[0]-A[0])*f, A[1]+(B[1]-A[1])*f], h:brg(A,B), i};
+}
+
+async function route(a,b){
+  try{
+    const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`);
+    const j=await r.json();
+    if(j.routes&&j.routes[0]&&j.routes[0].geometry.coordinates.length>1) return {coords:j.routes[0].geometry.coordinates, dur:j.routes[0].duration};
+  }catch(e){}
+  return {coords:[a,b], dur:dist(a,b)/11};
+}
+
+/* ---------- truck icon (top-down white pickup w/ crown) ---------- */
+function truckSVG(){
+  return `<svg viewBox="0 0 34 60">
+   <rect x="0.5" y="9" width="3" height="8" rx="1.5" fill="#1a1a1a"/><rect x="30.5" y="9" width="3" height="8" rx="1.5" fill="#1a1a1a"/>
+   <rect x="0.5" y="42" width="3" height="9" rx="1.5" fill="#1a1a1a"/><rect x="30.5" y="42" width="3" height="9" rx="1.5" fill="#1a1a1a"/>
+   <rect x="2.5" y="1" width="29" height="58" rx="7" fill="${BRAND.truckBody}" stroke="${BRAND.colors.navy}" stroke-width="1.6"/>
+   <path d="M5 12 Q17 8 29 12 L27.5 18 Q17 15.8 6.5 18 Z" fill="#1b2a44"/>
+   <rect x="6" y="18" width="22" height="13" rx="2.5" fill="#f4f6fa" stroke="#d5dbe6"/>
+   <g transform="translate(9.5 19.5) scale(0.235)"><use href="#crownSym" width="64" height="52"/></g>
+   <rect x="5.5" y="33" width="23" height="23" rx="2" fill="#e9edf3" stroke="#c8d0dc"/>
+   <rect x="5.5" y="33" width="23" height="3.2" fill="${BRAND.colors.navy}"/>
+   <rect x="5.5" y="36.2" width="23" height="1.6" fill="${BRAND.colors.green}"/>
+   <rect x="9" y="40" width="16" height="12" rx="1.5" fill="#cfd6e0"/>
+   <rect x="11" y="42" width="5" height="8" rx="1" fill="${BRAND.colors.green}"/><rect x="18" y="42" width="5" height="8" rx="1" fill="${BRAND.colors.gold}"/>
+   <rect x="6" y="2.3" width="5" height="1.8" rx=".9" fill="#fff6c4"/><rect x="23" y="2.3" width="5" height="1.8" rx=".9" fill="#fff6c4"/>
+   <rect x="6" y="56.2" width="5" height="1.6" rx=".8" fill="#ff3b30"/><rect x="23" y="56.2" width="5" height="1.6" rx=".8" fill="#ff3b30"/>
+  </svg>`;
+}
+
+/* ---------- map ---------- */
+const map = new maplibregl.Map({
+  container:'map', style:'https://tiles.openfreemap.org/styles/liberty',
+  center:BRAND.center, zoom:9.6, pitch:45, bearing:-10, maxPitch:78,
+  attributionControl:{compact:true}
+});
+
+let trucks=[], sel=null, follow=false, tour=false, tourNext=0, orbit=true, camH=0, last=0, jobsBase=17;
+
+function toast(msg){const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2400);}
+
+function fleetBounds(){
+  const b=new maplibregl.LngLatBounds();
+  trucks.forEach(t=>b.extend(t.pos||t.coords[0]));
+  return b;
+}
+function showFleet(){
+  follow=false; tour=false; $('btnTour').classList.remove('on'); deselect(); orbit=true;
+  map.fitBounds(fleetBounds(), {padding:{top:150,bottom:190,left:50,right:70}, pitch:50, bearing:map.getBearing(), duration:1600, maxZoom:12});
+}
+
+function select(t, fly=true){
+  if(sel) sel.el.classList.remove('sel');
+  sel=t; t.el.classList.add('sel'); orbit=false; follow=true; $('aFollow').classList.add('on');
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('sel', c.dataset.id===t.id));
+  $('cAv').textContent = t.driver.split(' ').map(s=>s[0]).join('').replace('.','');
+  $('cName').textContent = t.driver;
+  $('cSub').textContent = `Truck ${t.id} · ${BRAND.short} Pest & Termite`;
+  $('card').classList.add('show'); $('drawer').classList.add('hide');
+  map.getSource('sel').setData(fc([line(t.coords)]));
+  camH = t.heading;
+  if(fly) map.flyTo({center:t.pos, zoom:16.6, pitch:64, bearing:t.heading, duration:2200, essential:true});
+  follow=false; setTimeout(()=>{ if(sel===t) follow=$('aFollow').classList.contains('on'); }, 2250);
+  updateCard();
+}
+function deselect(){
+  if(sel) sel.el.classList.remove('sel'); sel=null; follow=false;
+  $('card').classList.remove('show'); $('drawer').classList.remove('hide');
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('sel'));
+  if(map.getSource('sel')){ map.getSource('sel').setData(fc([])); map.getSource('seldone').setData(fc([])); }
+}
+const line = c => ({type:'Feature',geometry:{type:'LineString',coordinates:c}});
+const fc = f => ({type:'FeatureCollection',features:f});
+
+function newJob(t){ t.job = JOBS[(Math.random()*JOBS.length)|0]; }
+
+function updateCard(){
+  if(!sel) return; const t=sel;
+  const driving = t.phase==='drive';
+  const left = driving ? (1-t.t) : 0;
+  const etaMin = Math.max(1, Math.ceil(left*t.dur/60));
+  $('cPill').textContent = driving ? 'En route' : 'On site · servicing';
+  $('cPill').className = 'pill' + (driving?'':' s');
+  $('cJob').textContent = t.job;
+  $('cArea').textContent = `${driving?'Heading to':'At'} customer · ${t.town}, TX`;
+  $('cEta').textContent = driving ? etaMin+' min' : Math.ceil(t.svcLeft/1.5)+' min';
+  $('cEtaL').textContent = driving ? 'Arriving ' + new Date(Date.now()+left*t.dur*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}) : 'Est. time on site';
+  $('cSpd').textContent = driving ? Math.round(t.mph) : 0;
+  $('cMi').textContent = (left*t.total/1609.34).toFixed(1);
+  $('cDone').textContent = t.jobs;
+  const prog = driving ? 0.08 + t.t*0.62 : 0.70 + (1-t.svcLeft/t.svcTotal)*0.30;
+  $('cBar').style.width = (prog*100)+'%';
+  const step = driving ? (t.t<0.03?1:2) : 3;
+  for(let k=1;k<=4;k++) $('k'+k).className = k<=step ? 'on':'';
+}
+
+function updateStats(){
+  let r=0,s=0,j=jobsBase; trucks.forEach(t=>{ t.phase==='drive'?r++:s++; j+=t.jobs; });
+  $('stRoute').textContent=r; $('stSite').textContent=s; $('stJobs').textContent=j;
+  trucks.forEach(t=>{
+    const c=document.querySelector(`.chip[data-id="${t.id}"]`); if(!c) return;
+    c.querySelector('.dot').className = 'dot' + (t.phase==='drive'?'':' s');
+    c.querySelector('.e').textContent = t.phase==='drive'
+      ? `En route · ${Math.max(1,Math.ceil((1-t.t)*t.dur/60))} min` : `On site · ${t.job}`;
+  });
+  $('clock').textContent = new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+}
+
+/* ---------- animation loop ---------- */
+function tick(ts){
+  const dt = last ? Math.min(0.1,(ts-last)/1000) : 0; last=ts;
+  for(const t of trucks){
+    if(t.phase==='drive'){
+      t.t += dt / t.driveSecs;
+      if(t.t>=1){ t.t=1; t.phase='service'; t.svcTotal=t.svcLeft=9+Math.random()*9; t.jobs++; }
+    } else {
+      t.svcLeft -= dt;
+      if(t.svcLeft<=0){ t.phase='drive'; t.t=0; t.dir*=-1; newJob(t); }
+    }
+    const d = t.dir===1 ? t.t*t.total : (1-t.t)*t.total;
+    const a = along(t, d);
+    const h = t.dir===1 ? a.h : (a.h+180)%360;
+    t.pos=a.p; t.idx=a.i;
+    if(t.phase==='drive') t.heading += angD(t.heading,h)*Math.min(1,dt*6);
+    t.mph = t.baseMph*(0.88+0.18*Math.sin(ts/1400+t.seed));
+    t.marker.setLngLat(t.pos);
+    t.rot.style.transform = `rotate(${t.heading - map.getBearing()}deg)`;
+  }
+  if(sel){
+    const before = sel.dir===1 ? [...sel.coords.slice(0,sel.idx), sel.pos] : [sel.pos, ...sel.coords.slice(sel.idx)];
+    map.getSource('seldone').setData(fc([line(before)]));
+    if(follow && !map.isMoving()){
+      camH += angD(camH, sel.heading)*Math.min(1,dt*1.4);
+      map.jumpTo({center:sel.pos, bearing:camH});
+    } else if(follow){ map.jumpTo({center:sel.pos}); }
+  } else if(orbit && !map.isMoving()){
+    map.setBearing(map.getBearing()+dt*2.2);
+  }
+  if(tour && ts>tourNext){
+    tourNext = ts+9000;
+    const i = sel ? (trucks.indexOf(sel)+1)%trucks.length : 0;
+    select(trucks[i]);
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ---------- UI wiring ---------- */
+$('cClose').onclick = ()=>{ tour=false; $('btnTour').classList.remove('on'); deselect(); showFleet(); };
+$('btnFleet').onclick = showFleet;
+$('btnTour').onclick = ()=>{
+  tour=!tour; $('btnTour').classList.toggle('on',tour);
+  if(tour){ tourNext=0; toast('🚁 Drone tour: flying truck to truck'); } else toast('Drone tour off');
+};
+$('aFollow').onclick = ()=>{
+  const on=!$('aFollow').classList.contains('on'); $('aFollow').classList.toggle('on',on); follow=on;
+  if(on&&sel) map.easeTo({center:sel.pos, zoom:16.6, pitch:64, duration:700});
+};
+$('aLink').onclick = ()=> toast(`📲 Live tracking link sent to ${sel?sel.town:''} customer`);
+$('aCall').onclick = ()=> toast(`📞 Calling ${sel?sel.driver:'driver'}…`);
+map.on('dragstart', ()=>{ follow=false; orbit=false; $('aFollow').classList.remove('on'); if(tour){tour=false;$('btnTour').classList.remove('on');} });
+
+/* ---------- boot ---------- */
+map.on('load', async ()=>{
+  try{ map.setSky && map.setSky({'sky-color':'#7fb2e6','horizon-color':'#f2e6c9','fog-color':'#f2e6c9','sky-horizon-blend':0.6,'horizon-fog-blend':0.6,'fog-ground-blend':0.4}); }catch(e){}
+
+  map.addSource('all', {type:'geojson', data:fc([])});
+  map.addSource('sel', {type:'geojson', data:fc([])});
+  map.addSource('seldone', {type:'geojson', data:fc([])});
+  map.addLayer({id:'all', type:'line', source:'all', layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':BRAND.colors.navy,'line-width':['interpolate',['linear'],['zoom'],9,2,15,6],'line-opacity':.55}});
+  map.addLayer({id:'sel-case', type:'line', source:'sel', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#ffffff','line-width':12}});
+  map.addLayer({id:'sel', type:'line', source:'sel', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':BRAND.colors.gold,'line-width':7}});
+  map.addLayer({id:'seldone', type:'line', source:'seldone', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#8e98ab','line-width':6}});
+
+  const feats=[];
+  for(let k=0;k<FLEET.length;k++){
+    const f=FLEET[k];
+    $('lMsg').textContent = `Locating ${f.id} · ${f.town}…`;
+    const r = await route(f.a,f.b);
+    const cum=[0]; for(let i=1;i<r.coords.length;i++) cum.push(cum[i-1]+dist(r.coords[i-1],r.coords[i]));
+    const total=cum[cum.length-1]||1;
+    const t = { ...f, coords:r.coords, cum, total, dur:Math.max(240,r.dur),
+      driveSecs: 55+Math.random()*35, phase:'drive', t:Math.random()*0.85, dir:Math.random()<.5?1:-1,
+      jobs: 1+((Math.random()*4)|0), seed:Math.random()*10, heading:0, svcLeft:0, svcTotal:1 };
+    t.baseMph = Math.min(52, Math.max(22, (total/t.dur)*2.237));
+    if(k%4===3){ t.phase='service'; t.t=1; t.svcTotal=t.svcLeft=6+Math.random()*10; }
+    newJob(t);
+    const st = along(t, t.dir===1? t.t*total : (1-t.t)*total);
+    t.heading = t.dir===1 ? st.h : (st.h+180)%360; t.pos=st.p;
+
+    const el=document.createElement('div'); el.className='tk';
+    el.innerHTML=`<div class="tag">${t.id}</div><div class="rot">${truckSVG()}</div>`;
+    el.addEventListener('click', e=>{ e.stopPropagation(); tour=false; $('btnTour').classList.remove('on'); select(t); });
+    t.el=el; t.rot=el.querySelector('.rot');
+    t.marker=new maplibregl.Marker({element:el, anchor:'center'}).setLngLat(t.pos).addTo(map);
+    new maplibregl.Marker({element:Object.assign(document.createElement('div'),{className:'pin'}), anchor:'bottom'}).setLngLat(r.coords[r.coords.length-1]).addTo(map);
+    feats.push(line(r.coords));
+    trucks.push(t);
+
+    const chip=document.createElement('button'); chip.className='chip'; chip.dataset.id=t.id;
+    chip.innerHTML=`<div class="t"><span class="dot"></span>${t.id} · ${t.town}</div><div class="d">${t.driver}</div><div class="e">—</div>`;
+    chip.onclick=()=>{ tour=false; $('btnTour').classList.remove('on'); select(t); };
+    $('chips').appendChild(chip);
+
+    document.querySelector('#lbar div').style.width = ((k+1)/FLEET.length*100)+'%';
+    await new Promise(r=>setTimeout(r,120));
+  }
+  map.getSource('all').setData(fc(feats));
+
+  $('lMsg').textContent = `${FLEET.length} trucks online`;
+  setTimeout(()=>{ $('loader').style.opacity=0; setTimeout(()=>$('loader').remove(),650); }, 500);
+  map.fitBounds(fleetBounds(), {padding:{top:150,bottom:190,left:50,right:70}, pitch:50, duration:2600, maxZoom:12});
+  updateStats(); setInterval(updateStats,1000); setInterval(updateCard,400);
+  requestAnimationFrame(tick);
+});
+</script>
+</body>
+</html>

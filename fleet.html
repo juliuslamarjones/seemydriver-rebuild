@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>SeeMyDriver Fleet | Command Center</title>
     
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -22,105 +22,231 @@
         }
     </script>
 
-    <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet" />
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+    <script src="/js/smd-city3d.js?v=93"></script>
+    <script src="/js/smd-eyes.js?v=1"></script>
 
     <style>
+        .maplibregl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; padding: 14px !important; }
+        .maplibregl-popup-tip { border-top-color: #12141c !important; }
+        .maplibregl-ctrl-group { background: #000 !important; border: 1px solid #262626 !important; border-radius: 12px !important; overflow: hidden; }
+        .maplibregl-ctrl-group button { background-color: #000 !important; }
+        .maplibregl-ctrl-icon { filter: brightness(0) saturate(100%) invert(84%) sepia(49%) saturate(543%) hue-rotate(358deg) brightness(102%) contrast(102%) !important; }
+        .maplibregl-ctrl-attrib { font-size: 9px !important; background: rgba(0,0,0,.45) !important; color: #cbd5e1 !important; }
+        .maplibregl-ctrl-attrib a { color: #cbd5e1 !important; }
+        /* driver name tags: the outer box is moved by the map every frame, so it must never animate */
+        .smd-ftag-box { pointer-events: auto; }
+        .smd-ftag { display: flex; align-items: center; gap: 5px; font: 900 11px/1 system-ui, sans-serif; color: #000; padding: 4px 8px 4px 5px; border-radius: 8px; border: 1.5px solid #000; white-space: nowrap; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,.55); transform-origin: 50% 100%; }
+        .smd-ftag i { font-style: normal; background: #000; border-radius: 5px; padding: 2px 5px; }
+        .smd-ftag.sel { transform: scale(1.18); box-shadow: 0 0 0 3px #fff, 0 6px 16px rgba(0,0,0,.6); }
         .mapboxgl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; padding: 14px !important; }
         .pro-vehicle-marker { background: transparent !important; border: none !important; cursor: pointer; }
+        /* map buttons: glassy, 44px+ thumb targets, never wider than they need to be */
+        .smd-pill { height: 44px; padding: 0 14px; border-radius: 22px; font-weight: 800; letter-spacing: .01em; white-space: nowrap; cursor: pointer;
+                    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(0,0,0,.45); transition: transform .12s, filter .12s; touch-action: manipulation; }
+        .smd-pill:active, .smd-round:active { transform: scale(.93); }
+        .smd-round { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font: 900 15px/1 system-ui, sans-serif; cursor: pointer;
+                     background: rgba(0,0,0,.82); color: #fbbf24; border: 2px solid #fbbf24; box-shadow: 0 6px 18px rgba(0,0,0,.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+                     transition: transform .12s, background .2s, color .2s, opacity .2s; touch-action: manipulation; }
+        .smd-round.smd-on { background: #fbbf24; color: #000; }
+        .smd-round.smd-drone { font-size: 24px; }
+        @media (max-width: 380px) { .smd-pill { padding: 0 11px; font-size: 12px; } }
+        /* move the +/- zoom control down a bit from the corner so it doesn't crowd the header on phones */
+        .maplibregl-ctrl-top-right { top: 6px; right: 6px; }
+        .smd-safe-bottom { bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important; }
+        /* installed home-screen app: newer Android draws the page UNDER the bottom navigation bar,
+           so lift the map buttons clear of it (and the header clear of the status bar) */
+        @media (display-mode: standalone), (display-mode: fullscreen) {
+            .smd-safe-bottom { bottom: max(64px, calc(16px + env(safe-area-inset-bottom, 0px))) !important; }
+            body > header { padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important; }
+        }
+        /* driver GPS status dot */
+        .smd-sig { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+        .smd-sig i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+        .smd-sig.live i { background: #34d399; box-shadow: 0 0 0 0 rgba(52,211,153,.7); animation: smdSigPulse 1.6s infinite; }
+        .smd-sig.weak i { background: #fbbf24; }
+        .smd-sig.lost i { background: #ef4444; }
+        .smd-sig.wait i { background: #6b7280; }
+        .smd-sig.live { color: #34d399; } .smd-sig.weak { color: #fbbf24; } .smd-sig.lost { color: #f87171; } .smd-sig.wait { color: #9ca3af; }
+        @keyframes smdSigPulse { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.6); } 70% { box-shadow: 0 0 0 7px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #0f1117; }
         ::-webkit-scrollbar-thumb { background: #262626; border-radius: 3px; }
     </style>
-</head>
-<body class="bg-black text-white h-screen w-screen overflow-hidden flex flex-col font-sans selection:bg-amber-400 selection:text-black antialiased">
 
-    <header class="w-full border-b border-neutral-900 bg-black/90 backdrop-blur-md z-50 px-4 sm:px-8 py-3.5 flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-3 cursor-pointer">
-            <div class="w-11 h-11 bg-amber-400 rounded-2xl flex items-center justify-center shadow-[0_0_25px_rgba(251,191,36,0.5)] shrink-0 overflow-hidden">
-                <span class="text-black font-black text-xl">👀</span>
-            </div>
-            <span class="font-black tracking-tight text-xl sm:text-2xl text-white">See<span class="text-amber-400">MyDriver</span> <span class="text-[10px] px-2.5 py-1 rounded-full bg-amber-400/10 text-amber-300 border border-amber-400/20 ml-1.5 font-mono whitespace-nowrap">FLEET COMMAND</span></span>
-        </div>
-        <div class="flex items-center gap-3 shrink-0">
-            <a href="index.html" class="text-xs font-black text-amber-400 hover:text-black bg-amber-400/10 hover:bg-amber-400 px-3.5 py-2 rounded-xl border border-amber-400/40 transition whitespace-nowrap">&times; Close Fleet</a>
-            <span id="connection-status" class="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20 hidden sm:flex items-center gap-1.5">
+<style id="smd-fleet-v2">
+  /* ===== FLEET COMMAND v2: big logo, tabs, thumb-size form, roomy map ===== */
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .fc-head *, .fc-panel *, .fc-panel, .fc-map { box-sizing: border-box; }
+  .fc-head { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: linear-gradient(180deg, #0b0c10, #07080b); border-bottom: 2px solid #fbbf24; flex: none; z-index: 50; }
+  .fc-logo { width: 54px; height: 54px; flex: none; border-radius: 16px; display: grid; place-items: center; font-size: 27px;
+             background: linear-gradient(135deg, #fde68a, #fbbf24 55%, #f59e0b); box-shadow: 0 0 26px rgba(251,191,36,.45); }
+  .fc-name { line-height: 1; min-width: 0; }
+  .fc-name b { display: block; font-weight: 900; font-size: 26px; letter-spacing: -.02em; color: #fff; white-space: nowrap; }
+  .fc-name b span { color: #fbbf24; }
+  .fc-name small { display: inline-block; margin-top: 6px; font-weight: 900; font-size: 11px; letter-spacing: .2em; color: #fbbf24; }
+  @media (min-width: 640px) { .fc-logo { width: 62px; height: 62px; font-size: 31px; } .fc-name b { font-size: 34px; } .fc-name small { font-size: 12.5px; } }
+  .fc-head-r { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
+  .fc-close { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 900; font-size: 14px; color: #fbbf24; text-decoration: none; border: 1.5px solid rgba(251,191,36,.5); background: rgba(251,191,36,.08); white-space: nowrap; }
+  .fc-close:hover { background: #fbbf24; color: #000; }
+  #connection-status { font-family: system-ui, sans-serif !important; font-weight: 800; }
+  @media (max-width: 420px) { .fc-logo { width: 46px; height: 46px; font-size: 23px; } .fc-name b { font-size: 22px; } .fc-close { padding: 0 12px; font-size: 13px; } }
+  @media (display-mode: standalone), (display-mode: fullscreen) { .fc-head { padding-top: calc(12px + env(safe-area-inset-top, 0px)); } }
+
+  .fc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .fc-map { position: relative; height: 36dvh; min-height: 260px; flex: none; background: #d9d4c7; order: 1; }
+  .fc-panel { order: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; background: #0d0f14; border-top: 1px solid #1f2330; }
+  @media (min-width: 900px) {
+    .fc-body { flex-direction: row; }
+    .fc-panel { order: 1; flex: none; width: 430px; border-top: 0; border-right: 1px solid #1f2330; }
+    .fc-map { order: 2; flex: 1; height: auto; }
+  }
+  .fc-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 14px; flex: none; border-bottom: 1px solid #1f2330; background: #0a0b0f; }
+  .fc-tab { min-height: 52px; border-radius: 14px; font-weight: 900; font-size: 16px; color: #d1d5db; background: #151821; border: 1.5px solid #252a37; cursor: pointer; touch-action: manipulation; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .fc-tab.on { background: #fbbf24; color: #000; border-color: #fbbf24; box-shadow: 0 6px 22px rgba(251,191,36,.3); }
+  .fc-tab .cnt { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 99px; background: rgba(0,0,0,.25); font-size: 13px; display: grid; place-items: center; }
+  .fc-tab:not(.on) .cnt { background: #fbbf24; color: #000; }
+  .fc-pane { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .fc-pane[hidden] { display: none; }
+
+  /* dispatch form */
+  .fc-form { padding: 16px 16px 24px; display: grid; gap: 18px; }
+  .fc-sec { display: grid; gap: 10px; }
+  .fc-sec h3 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 900; color: #fff; }
+  .fc-sec h3 i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: #fbbf24; color: #000; display: grid; place-items: center; font-size: 14px; }
+  .fc-sec h3 small { color: #6b7280; font-weight: 700; font-size: 12px; }
+  .fc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 380px) { .fc-row { grid-template-columns: 1fr; } }
+  .fc-f { display: grid; gap: 6px; position: relative; }
+  .fc-f span { font-size: 13px; font-weight: 800; color: #9ca3af; }
+  .fc-f span b { color: #fbbf24; }
+  .fc-in { width: 100%; min-height: 54px; padding: 0 15px; border-radius: 14px; font: 600 16px system-ui, sans-serif; color: #fff; background: #151821; border: 1.5px solid #2a2f3d; }
+  .fc-in::placeholder { color: #5b6170; }
+  .fc-in:focus { outline: none; border-color: #fbbf24; box-shadow: 0 0 0 4px rgba(251,191,36,.18); }
+  #address-suggestions { top: 100% !important; margin-top: 6px; border-radius: 14px !important; max-height: 260px !important; }
+  #address-suggestions > div { padding: 14px 16px !important; font-size: 15px !important; line-height: 1.35; }
+  .fc-go { min-height: 60px; border-radius: 16px; font-weight: 900; font-size: 17px; background: #fbbf24; color: #000; border: 0; cursor: pointer; touch-action: manipulation; box-shadow: 0 10px 28px rgba(251,191,36,.3); }
+  .fc-go:active, .fc-alt:active { transform: scale(.98); }
+  .fc-alt { min-height: 52px; border-radius: 14px; font-weight: 800; font-size: 15px; background: #151821; color: #fbbf24; border: 1.5px solid #2a2f3d; cursor: pointer; touch-action: manipulation; }
+  .fc-acts { display: grid; gap: 10px; }
+  .fc-clear { justify-self: center; background: none; border: 0; color: #6b7280; font-weight: 800; font-size: 14px; padding: 10px; cursor: pointer; }
+
+  /* trucks list */
+  .fc-tools { display: flex; gap: 10px; align-items: center; padding: 14px 14px 6px; position: sticky; top: 0; background: #0d0f14; z-index: 2; }
+  .fc-tools .fc-in { min-height: 50px; }
+  #driver-count { flex: none; font-family: system-ui, sans-serif !important; font-weight: 900; font-size: 13px !important; padding: 8px 12px !important; }
+  #driver-list { padding: 8px 14px 14px !important; }
+  #driver-list > div { padding: 16px !important; border-radius: 18px !important; }
+  #driver-list > div .text-sm { font-size: 16px !important; }
+  #driver-list > div p, #driver-list > div .text-xs { font-size: 13.5px !important; font-family: system-ui, sans-serif !important; }
+  #driver-list .smd-sig { font-size: 12px !important; }
+  .fc-foot { flex: none; display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #1f2330; background: #0a0b0f; }
+  .fc-foot button { min-height: 48px; border-radius: 14px; font-weight: 800; font-size: 14px; cursor: pointer; touch-action: manipulation; }
+  .fc-empty { text-align: center; padding: 34px 20px; color: #6b7280; font-weight: 700; font-size: 14px; }
+  .fc-empty b { display: block; color: #fff; font-size: 16px; margin-bottom: 6px; }
+  /* map buttons: sit right at the bottom edge of the map, smaller, so you see more map */
+  .fc-map .smd-safe-bottom { bottom: 8px !important; }
+  .fc-map .smd-safe-bottom.left-3 { left: 8px; gap: 6px; }
+  .fc-map .smd-safe-bottom.right-3 { right: 8px; gap: 6px; }
+  .fc-map .smd-pill { height: 36px; padding: 0 11px; border-radius: 18px; font-size: 12.5px; }
+  .fc-map .smd-round { width: 42px; height: 42px; font-size: 13px; border-width: 1.5px; }
+  .fc-map .smd-round.smd-drone { font-size: 19px; }
+  @media (min-width: 900px) {
+    .fc-map .smd-safe-bottom { bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important; }
+    .fc-map .smd-pill { height: 40px; font-size: 13px; }
+    .fc-map .smd-round { width: 46px; height: 46px; }
+  }
+  .fc-toast { position: fixed; z-index: 99; left: 50%; top: 90px; transform: translateX(-50%); background: #fbbf24; color: #000; font-weight: 900; font-size: 14px; padding: 12px 16px; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.5); display: none; max-width: 92vw; text-align: center; }
+</style>
+</head>
+<body class="bg-black text-white h-dvh w-screen overflow-hidden flex flex-col font-sans selection:bg-amber-400 selection:text-black antialiased">
+
+    <header class="fc-head">
+        <div class="fc-logo">👀</div>
+        <div class="fc-name"><b>See<span>MyDriver</span></b><small>FLEET COMMAND</small></div>
+        <div class="fc-head-r">
+            <span id="connection-status" class="text-xs text-emerald-400 bg-emerald-500/10 px-3 py-2 rounded-xl border border-emerald-500/20 hidden md:flex items-center gap-1.5">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Firebase Live
             </span>
+            <a href="index.html" class="fc-close">&times; Close</a>
         </div>
     </header>
 
-    <div class="flex-1 flex flex-col md:flex-row relative overflow-hidden">
-        
-        <aside class="w-full md:w-96 bg-[#0f1117] border-b md:border-b-0 md:border-r border-neutral-900 flex flex-col z-20 shrink-0 h-[50%] md:h-full overflow-y-auto">
-            <div class="p-4 border-b border-neutral-900 flex flex-col gap-3 bg-black/40">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-black uppercase tracking-wider text-neutral-400">Active Fleet Roster</span>
-                    <span id="driver-count" class="text-xs bg-neutral-900 text-amber-400 px-3 py-1 rounded-full font-mono border border-neutral-800">0 Active</span>
-                </div>
-                <div class="relative">
-                    <input type="text" id="fleet-search" oninput="filterRoster()" placeholder="Search drivers or destinations..." class="w-full bg-neutral-900/90 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400/50 font-mono transition-all">
+    <div class="fc-body">
+        <aside class="fc-panel">
+            <div class="fc-tabs" role="tablist">
+                <button type="button" class="fc-tab on" id="fcTabNew" role="tab">➕ New job</button>
+                <button type="button" class="fc-tab" id="fcTabTrucks" role="tab">🚚 Trucks <span class="cnt" id="fcCnt">0</span></button>
+            </div>
+
+            <!-- NEW JOB -->
+            <div class="fc-pane" id="fcPaneNew">
+                <div class="fc-form">
+                    <div class="fc-sec">
+                        <h3><i>1</i> Who's driving?</h3>
+                        <div class="fc-row">
+                            <label class="fc-f"><span>Driver name <b>*</b></span><input type="text" id="modal-driver-name" class="fc-in" placeholder="Marcus" autocomplete="off" enterkeyhint="next"></label>
+                            <label class="fc-f"><span>Driver phone</span><input type="tel" inputmode="tel" id="modal-driver-phone" class="fc-in" placeholder="(832) 555-0100" enterkeyhint="next"></label>
+                        </div>
+                    </div>
+                    <div class="fc-sec">
+                        <h3><i>2</i> Customer <small>optional</small></h3>
+                        <div class="fc-row">
+                            <label class="fc-f"><span>Customer name</span><input type="text" id="modal-cust-name" class="fc-in" placeholder="John Smith" autocomplete="off" enterkeyhint="next"></label>
+                            <label class="fc-f"><span>Customer phone</span><input type="tel" inputmode="tel" id="modal-cust-phone" class="fc-in" placeholder="(281) 555-0142" enterkeyhint="next"></label>
+                        </div>
+                    </div>
+                    <div class="fc-sec">
+                        <h3><i>3</i> Where to?</h3>
+                        <div class="fc-f">
+                            <span>Destination address <b>*</b></span>
+                            <input type="text" id="modal-dest-address" class="fc-in" oninput="window.handleAddressInput(this.value)" autocomplete="off" placeholder="Start typing the address…" enterkeyhint="search">
+                            <div id="address-suggestions" class="hidden absolute left-0 right-0 bg-[#161923] border border-neutral-800 shadow-2xl z-[99999] overflow-y-auto"></div>
+                        </div>
+                        <input type="hidden" id="modal-lat" value="29.9731">
+                        <input type="hidden" id="modal-lng" value="-95.2831">
+                    </div>
+                    <div class="fc-acts">
+                        <button type="button" class="fc-go" onclick="submitManualDispatch(true)">📱 Send job to driver</button>
+                        <button type="button" class="fc-alt" onclick="submitManualDispatch(false)">Put it on the map without texting</button>
+                        <button type="button" class="fc-clear" onclick="window.clearFleetDispatchForm && window.clearFleetDispatchForm()">Clear form</button>
+                    </div>
                 </div>
             </div>
 
-            <div class="p-4 border-b border-neutral-900 bg-[#12141c]/60 flex flex-col gap-3 font-mono text-xs">
-                <div class="font-black text-white text-xs flex items-center gap-2">🚀 NEW JOB DISPATCH CONTROL</div>
-                
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="text-neutral-400 block mb-1 text-[10px]">DRIVER NAME *</label>
-                        <input type="text" id="modal-driver-name" placeholder="e.g. Marcus" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
-                    </div>
-                    <div>
-                        <label class="text-neutral-400 block mb-1 text-[10px]">DRIVER PHONE</label>
-                        <input type="tel" id="modal-driver-phone" placeholder="8329025417" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
-                    </div>
+            <!-- TRUCKS -->
+            <div class="fc-pane" id="fcPaneTrucks" hidden>
+                <div class="fc-tools">
+                    <input type="search" id="fleet-search" oninput="filterRoster()" class="fc-in" placeholder="Search drivers or addresses…">
+                    <span id="driver-count" class="bg-neutral-900 text-amber-400 rounded-full border border-neutral-800">0 Active</span>
                 </div>
-
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="text-neutral-400 block mb-1 text-[10px]">CUSTOMER NAME</label>
-                        <input type="text" id="modal-cust-name" placeholder="John Smith" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
-                    </div>
-                    <div>
-                        <label class="text-neutral-400 block mb-1 text-[10px]">CUSTOMER PHONE</label>
-                        <input type="tel" id="modal-cust-phone" placeholder="555-0142" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
-                    </div>
+                <div id="driver-list" class="space-y-3">
+                    <div class="fc-empty"><b>No trucks out yet</b>Send a job from the New job tab and it shows up here.</div>
                 </div>
-
-                <div class="relative">
-                    <label class="text-neutral-400 block mb-1 text-[10px]">DESTINATION ADDRESS *</label>
-                    <input type="text" id="modal-dest-address" oninput="window.handleAddressInput(this.value)" autocomplete="off" placeholder="Start typing address..." class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
-                    <div id="address-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-[#161923] border border-neutral-800 rounded-xl shadow-2xl z-[99999] max-h-48 overflow-y-auto"></div>
-                </div>
-
-                <input type="hidden" id="modal-lat" value="29.9731">
-                <input type="hidden" id="modal-lng" value="-95.2831">
-
-                <button onclick="submitManualDispatch(true)" class="w-full bg-neutral-800 hover:bg-neutral-700 text-amber-400 font-black text-xs py-3 rounded-xl border border-neutral-700 transition-all cursor-pointer mt-3">📱 Text Driver & Deploy</button>
-                <button onclick="submitManualDispatch(false)" class="w-full bg-amber-400 hover:bg-amber-500 text-black font-black text-xs py-2.5 rounded-xl transition-all shadow-md cursor-pointer">Deploy Only 🚀</button>
             </div>
 
-            <div id="driver-list" class="flex-1 min-h-[220px] max-h-[45vh] md:max-h-none overflow-y-auto p-3.5 space-y-2.5">
-                <div class="text-xs text-neutral-500 text-center py-8 font-mono">Listening for active broadcasts...</div>
-            </div>
-
-            <div class="px-3.5 py-2.5 border-t border-neutral-900 bg-black/50 flex items-center justify-between gap-2 font-mono text-[11px] shrink-0">
-                <button onclick="resetFleetView()" class="flex-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white font-bold py-2 px-2.5 rounded-lg border border-neutral-800 transition cursor-pointer truncate">&#8634; Overview</button>
-                <button onclick="purgeAllBroadcasts()" class="bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 font-bold py-2 px-2.5 rounded-lg border border-red-500/20 transition cursor-pointer shrink-0">&#128465;&#65039; Purge All</button>
+            <div class="fc-foot">
+                <button type="button" onclick="resetFleetView()" class="bg-neutral-900 hover:bg-neutral-800 text-white border border-neutral-800">&#8634; See all trucks</button>
+                <button type="button" onclick="purgeAllBroadcasts()" class="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 px-4">&#128465;&#65039; Clear all</button>
             </div>
         </aside>
 
-        <main class="flex-1 relative bg-neutral-200 h-[50%] min-h-[280px] md:h-full">
+        <main class="fc-map">
             <div id="map" class="absolute inset-0 w-full h-full z-0"></div>
-            <div class="absolute bottom-4 left-3 right-3 z-20 flex flex-wrap items-center gap-2 font-mono text-xs pointer-events-auto">
-                <button id="fleet-recenter-btn" onclick="recenterFleetMap()" class="bg-[#12141c]/95 hover:bg-neutral-800 text-white font-bold px-3.5 py-2 rounded-xl border border-neutral-700 shadow-lg cursor-pointer transition">Re-Center</button>
-                <button id="fleet-fit-both-btn" onclick="fitBothFleetAndDest()" class="bg-amber-400 hover:bg-amber-300 text-black font-black px-3.5 py-2 rounded-xl shadow-lg cursor-pointer transition">Fit Both</button>
-                <button id="fleet-overview-btn" onclick="resetFleetView()" class="bg-[#12141c]/95 hover:bg-neutral-800 text-neutral-200 font-bold px-3.5 py-2 rounded-xl border border-neutral-700 shadow-lg cursor-pointer transition">Overview</button>
-                <button id="fleet-3d-btn" type="button" onclick="toggleFleet3D()" class="bg-[#12141c]/95 hover:bg-neutral-800 text-amber-400 font-bold px-3.5 py-2 rounded-xl border border-amber-400/40 shadow-lg cursor-pointer transition">3D: OFF</button>
+            <div class="smd-safe-bottom absolute bottom-3 left-3 z-20 flex items-center gap-2 text-[14px] pointer-events-auto">
+                <button id="fleet-recenter-btn" type="button" class="smd-pill bg-black/80 text-white border border-white/15">&#9678; Center</button>
+                <button id="fleet-fit-both-btn" type="button" class="smd-pill bg-amber-400 text-black">&#10530; Fit all</button>
+                <button id="fleet-overview-btn" type="button" class="smd-pill bg-black/80 text-white border border-white/15">&#9636; Overview</button>
+            </div>
+            <div class="smd-safe-bottom absolute bottom-3 right-3 z-20 flex flex-col items-center gap-2.5 pointer-events-auto">
+                <button id="fleet-3d-btn" type="button" class="smd-round smd-on" title="3D view">3D</button>
+                <button id="fleet-drone-btn" type="button" class="smd-round smd-drone" title="Drone camera" style="opacity:.55">&#128641;</button>
             </div>
         </main>
     </div>
+    <div class="fc-toast" id="fcToast"></div>
 
     <script>
         const firebaseConfig = { apiKey: "AIzaSyAfT3ZCE8DEmjsf4FLIqDgdYIQL1woIJOI", authDomain: "seemydriver-prod.firebaseapp.com", databaseURL: "https://seemydriver-prod-default-rtdb.firebaseio.com", projectId: "seemydriver-prod", storageBucket: "seemydriver-prod.firebasestorage.app", messagingSenderId: "16366013329", appId: "1:16366013329:web:7e993e6ee37f940a04a064" };
@@ -197,23 +323,8 @@ let fleetData = readSavedDrivers();
         if (typeof mapboxgl !== 'undefined') { mapboxgl.accessToken = window.MAPBOX_TOKEN; }
         const FULL_MAPBOX_TOKEN = window.MAPBOX_TOKEN;
 
-        function verifyUpgradeAccess() {
-            if (DEV_BYPASS_MODE) return;
-            const user = firebase.auth().currentUser;
-            if (!user) {
-                if (DEV_BYPASS_MODE) {
-                    document.getElementById('connection-status').innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Connecting...';
-                    firebase.auth().signInAnonymously().then(() => { attachBroadcastsListener(); }).catch((err) => {
-                        console.error('Anon auth error (enable Anonymous provider in Firebase Auth):', err);
-                        document.getElementById('connection-status').innerHTML = '<span class="w-2 h-2 rounded-full bg-red-500"></span> Auth Blocked';
-                    });
-                    return;
-                }
-                document.getElementById('connection-status').innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Sign In Required';
-                return;
-            }
-            map.easeTo({ center: [-95.2831, 29.9731], zoom: 12, duration: 500 });
-        };
+        // The real gate is the smd-fleet-page-gate script below plus the database rules.
+        function verifyUpgradeAccess() { return; }
 
         window.fitBothFleetAndDest = function () {
             if (!map || typeof mapboxgl === 'undefined') return;
@@ -238,14 +349,17 @@ let fleetData = readSavedDrivers();
             if (map) return;
             verifyUpgradeAccess();
             try {
-                window.map = window.map = map = new mapboxgl.Map({
+                window.map = map = new mapboxgl.Map({
                     container: 'map',
-                    style: 'mapbox://styles/mapbox/streets-v12',
+                    style: window.SMD3D ? window.SMD3D.STYLE : 'mapbox://styles/mapbox/streets-v12',
                     center: [-95.2831, 29.9731],
-                    zoom: 12
+                    zoom: 11.5,
+                    pitch: 0,
+                    maxPitch: 70
                 });
+                if (window.SMD3D) window.SMD3D.dress(map);
             } catch (e) {
-                window.map = window.map = map = new mapboxgl.Map({
+                window.map = map = new mapboxgl.Map({
                     container: 'map',
                     style: {
                         version: 8,
@@ -257,7 +371,8 @@ let fleetData = readSavedDrivers();
                 });
             }
             map.on('error', function () {
-                if (!map._fallbackApplied) {
+                // only fall back if the map style itself never loaded (a single missing tile is not a reason)
+                if (!map._fallbackApplied && !map._smdLoaded) {
                     map._fallbackApplied = true;
                     map.setStyle({
                         version: 8,
@@ -267,7 +382,7 @@ let fleetData = readSavedDrivers();
                 }
             });
             map.addControl(new mapboxgl.NavigationControl(), 'top-right');
-            map.on('load', function () { map.resize(); initFirebaseListeners(); });
+            map.on('load', function () { map._smdLoaded = true; map.resize(); initFirebaseListeners(); });
             setTimeout(function () { if (map) map.resize(); }, 200);
             setTimeout(function () { if (map) map.resize(); }, 800);
             if (typeof ResizeObserver !== 'undefined') {
@@ -381,58 +496,54 @@ let fleetData = readSavedDrivers();
             }, 250);
         };
 
-        function attachBroadcastsListener() {
+        // ---- Fleet data: ONLY this account's own dispatches (the database rules enforce it) ----
+        // Jobs live at broadcasts/{sid} (ownerUid = this account). Each driver's live GPS lives at
+        // companies/{this uid}/broadcasts/{sid}. We merge the two so trucks actually move on the map.
+        let __fleetSubs = null;
+        function subscribeOwnFleet(user) {
             const statusEl = document.getElementById('connection-status');
-            if (!window.db || typeof db.ref !== 'function') return;
-            const broadcastsRef = db.ref('broadcasts');
-            broadcastsRef.off();
-            broadcastsRef.on('value', (snapshot) => {
-                if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Firebase Live';
-                const remoteData = filterBroadcastsForCurrentAccount(snapshot.val() || {});
-                const savedLocal = (typeof readSavedDrivers === 'function') ? readSavedDrivers() : {};
-                const mergedRoster = Object.assign({}, savedLocal, remoteData);
-                window.fleetData = window.fleetData = fleetData = mergedRoster;
-                if (typeof writeSavedDrivers === 'function') writeSavedDrivers(fleetData);
-                renderFleetRosterAndMarkers();
-            }, (error) => {
-                console.warn('RTDB read fallback to persisted local roster:', error && error.message ? error.message : error);
-                if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Local Sync';
-                if (typeof readSavedDrivers === 'function') {
-                    window.fleetData = window.fleetData = fleetData = readSavedDrivers();
-                    renderFleetRosterAndMarkers();
-                }
-            });
-        }
-
-        function initFirebaseListeners() {
-            firebase.auth().onAuthStateChanged((user) => {
-            if (!user) {
-                if (DEV_BYPASS_MODE) {
-                    const statusEl = document.getElementById('connection-status');
-                    if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Connecting...';
-                    firebase.auth().signInAnonymously().catch((err) => {
-                        console.error('Anon auth error:', err);
-                        if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-red-500"></span> Auth Blocked';
-                    });
-                    return;
-                }
-                const statusEl = document.getElementById('connection-status');
+            if (!user || user.isAnonymous || !window.db || typeof db.ref !== 'function') {
                 if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Sign In Required';
                 return;
             }
-                const broadcastsRef = db.ref('broadcasts');
-                broadcastsRef.on('value', (snapshot) => {
-                    document.getElementById('connection-status').innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Firebase Live';
-                    const remoteData = filterBroadcastsForCurrentAccount(snapshot.val() || {});
-                const savedLocal = readSavedDrivers();
-const merged = remoteData;
-                window.fleetData = window.fleetData = fleetData = merged;
-                writeSavedDrivers(fleetData);
-                    renderFleetRosterAndMarkers();
-                }, (error) => {
-                    console.warn('RTDB read error fallback to local roster:', error && error.message ? error.message : error); const statusEl = document.getElementById('connection-status'); if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Local Sync'; if (typeof readSavedDrivers === 'function') { window.fleetData = window.fleetData = fleetData = readSavedDrivers(); if (typeof renderFleetRosterAndMarkers === 'function') renderFleetRosterAndMarkers(); }
+            if (__fleetSubs && __fleetSubs.uid === user.uid) return;
+            if (__fleetSubs) { try { __fleetSubs.q.off(); __fleetSubs.live.off(); } catch (e) {} }
+            const q = db.ref('broadcasts').orderByChild('ownerUid').equalTo(user.uid);
+            const live = db.ref('companies/' + user.uid + '/broadcasts');
+            let jobs = {}, liveGps = {};
+            const render = () => {
+                const merged = {};
+                Object.keys(jobs).forEach((sid) => {
+                    const j = jobs[sid];
+                    if (!j || typeof j !== 'object' || j.ended) return;
+                    const g = liveGps[sid];
+                    const hasLive = g && isFinite(Number(g.lat)) && isFinite(Number(g.lng));
+                    merged[sid] = Object.assign({}, j, hasLive ? { lat: Number(g.lat), lng: Number(g.lng), speed: g.speed || 0, heading: g.heading || 0, timestamp: g.timestamp || j.timestamp, paused: !!g.paused, live: true } : { live: false });
                 });
-            });
+                window.fleetData = fleetData = merged;
+                if (typeof writeSavedDrivers === 'function') writeSavedDrivers(fleetData);
+                renderFleetRosterAndMarkers();
+            };
+            const onErr = (error) => {
+                console.warn('Fleet read error:', error && error.message ? error.message : error);
+                if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Local Sync';
+            };
+            q.on('value', (snap) => {
+                if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Firebase Live';
+                jobs = snap.val() || {};
+                render();
+            }, onErr);
+            live.on('value', (snap) => { liveGps = snap.val() || {}; render(); }, onErr);
+            __fleetSubs = { uid: user.uid, q: q, live: live };
+        }
+
+        function attachBroadcastsListener() {
+            const u = (window.firebase && firebase.auth) ? firebase.auth().currentUser : null;
+            subscribeOwnFleet(u);
+        }
+
+        function initFirebaseListeners() {
+            firebase.auth().onAuthStateChanged((user) => subscribeOwnFleet(user));
         }
 
         function createTruckElement(accentColor) {
@@ -485,7 +596,7 @@ const merged = remoteData;
             document.getElementById('driver-count').innerText = `${activeSessions.length} Active`;
 
             if (activeSessions.length === 0) {
-                listContainer.innerHTML = '<div class="text-xs text-neutral-500 text-center py-8 font-mono">No matching active broadcasts.</div>';
+                listContainer.innerHTML = searchTerm ? '<div class="fc-empty"><b>No match</b>Try a different name or address.</div>' : '<div class="fc-empty"><b>No trucks out yet</b>Send a job from the New job tab and it shows up here.</div>';
                 Object.keys(activeMarkers).forEach(id => { activeMarkers[id].marker.remove(); delete activeMarkers[id]; });
                 return;
             }
@@ -495,14 +606,16 @@ const merged = remoteData;
                 if (!currentMarkerIds.has(id)) { activeMarkers[id].marker.remove(); delete activeMarkers[id]; }
             });
 
+            const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             activeSessions.forEach((sid, index) => {
                 const driver = fleetData[sid];
                 const accentColors = ['#fbbf24', '#3b82f6', '#10b981', '#f43f5e', '#a855f7'];
                 const color = accentColors[index % accentColors.length];
                 const lat = Number(driver.lat || driver.latitude || driver.destLat);
                 const lng = Number(driver.lng || driver.lon || driver.longitude || driver.destLng);
-                const driverName = driver.driverName || 'Active Driver';
-                const address = driver.custAddress || driver.destAddress || 'Custom Destination';
+                const driverNameRaw = driver.driverName || 'Active Driver';
+                const driverName = esc(driverNameRaw);
+                const address = esc(driver.custAddress || driver.destAddress || 'Custom Destination');
                 const speed = driver.speed || 0;
 
                 const card = document.createElement('div');
@@ -515,7 +628,7 @@ const merged = remoteData;
                             ${driverName}
                         </span>
                         <div class="flex items-center gap-2">
-                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/10 text-amber-400 border border-amber-400/20">En Route</span>
+                            <span class="smd-sig wait text-[10px]" data-ts="${Number(driver.timestamp) || 0}" data-live="${driver.live ? 1 : 0}" data-paused="${driver.paused ? 1 : 0}"><i></i><b>...</b></span>
                             <button onclick="event.stopPropagation(); deleteDriverSession('${sid}')" title="Remove Session" class="group text-neutral-300 hover:text-red-400 p-2.5 rounded-xl transition-all bg-neutral-900 hover:bg-red-500/20 border border-neutral-800 cursor-pointer flex items-center justify-center">
                                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"></path><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"></path></svg>
                             </button>
@@ -524,21 +637,38 @@ const merged = remoteData;
                     <p class="text-xs text-neutral-400 font-medium truncate" onclick="selectDriver('${sid}')">Dest: ${address}</p>
                     <div class="flex items-center justify-between text-xs font-mono text-neutral-400 pt-1 border-t border-neutral-800/60" onclick="selectDriver('${sid}')">
                         <span>Speed: <strong style="color: ${color};">${speed} mph</strong></span>
-                        <span>Live Telemetry</span>
+                        <span class="smd-sig-age text-neutral-500" data-ts="${Number(driver.timestamp) || 0}" data-live="${driver.live ? 1 : 0}"></span>
                     </div>
                 `;
                 listContainer.appendChild(card);
+                if (typeof window.smdUpdateSignals === 'function') window.smdUpdateSignals();
 
                 const lngLat = [lng, lat];
                 const popupHtml = `<b style="color:${color}; font-size:14px;">${driverName}</b><br><span style="color:#a3a3a3">Speed: ${speed} mph</span><br>Dest: <b>${address}</b>`;
 
+                const heading = Number(driver.heading);
                 if (activeMarkers[sid]) {
                     activeMarkers[sid].marker.setLngLat(lngLat);
                     activeMarkers[sid].marker.getPopup().setHTML(popupHtml);
+                    if (activeMarkers[sid].tagEl) activeMarkers[sid].tagEl.lastChild.textContent = driverNameRaw.split(' ')[0];
+                } else if (window.SMD3D) {
+                    // real 3D van on the street + a name tag that stays put over its roof
+                    const box = document.createElement('div'); box.className = 'smd-ftag-box';
+                    const tagEl = document.createElement('div'); tagEl.className = 'smd-ftag'; tagEl.style.background = color;
+                    const unit = document.createElement('i'); unit.style.color = color; unit.textContent = String(index + 1).padStart(2, '0');
+                    tagEl.appendChild(unit); tagEl.appendChild(document.createTextNode(driverNameRaw.split(' ')[0]));
+                    box.appendChild(tagEl);
+                    const popup = new mapboxgl.Popup({ offset: 18 }).setHTML(popupHtml);
+                    const tag = new mapboxgl.Marker({ element: box, anchor: 'bottom' }).setLngLat(lngLat).setPopup(popup).addTo(map);
+                    box.addEventListener('click', () => selectDriver(sid));
+                    const veh = window.SMD3D.vehicleMarker(map, { kind: driver.vehicleKind || window.SMD_VEHICLE_KIND || 'monster', colors: { accent: color }, glide: true, tag: tag }).setLngLat(lngLat);
+                    veh.getPopup = () => tag.getPopup();
+                    veh.togglePopup = () => tag.togglePopup();
+                    activeMarkers[sid] = { marker: veh, driver, tagEl };
                 } else {
                     const el = createTruckElement(color);
                     const popup = new mapboxgl.Popup({ offset: 25 }).setHTML(popupHtml);
-                    const marker = new mapboxgl.Marker(el).setLngLat(lngLat).setPopup(popup).addTo(map);
+                    const marker = new mapboxgl.Marker({ element: el }).setLngLat(lngLat).setPopup(popup).addTo(map);
                     el.addEventListener('click', () => selectDriver(sid));
                     activeMarkers[sid] = { marker, driver };
                 }
@@ -675,20 +805,31 @@ const merged = remoteData;
             }
             renderFleetRosterAndMarkers();
             if (window.db && typeof db.ref === 'function') {
-                db.ref('broadcasts/' + sid).remove().catch((err) => {
+                const u = firebase.auth().currentUser;
+                const updates = { ['broadcasts/' + sid]: null };
+                if (u) updates['companies/' + u.uid + '/broadcasts/' + sid] = null;
+                db.ref().update(updates).catch((err) => {
                     console.warn('RTDB remove warning for ' + sid + ':', err);
                 });
             }
         }
     };
 
+        // Deletes only THIS account's sessions (the rules would block touching anyone else's anyway).
         window.purgeAllBroadcasts = function() {
-            if (confirm("⚠️ WARNING: Delete ALL broadcast sessions?")) {
-                db.ref('broadcasts').remove().then(() => {
-                    Object.keys(activeMarkers).forEach(id => { activeMarkers[id].marker.remove(); });
-                    activeMarkers = {}; window.fleetData = fleetData = {}; writeSavedDrivers({}); renderFleetRosterAndMarkers();
-                });
-            }
+            if (!confirm("⚠️ Delete ALL of your broadcast sessions?")) return;
+            const u = firebase.auth().currentUser;
+            if (!u) return;
+            const updates = {};
+            Object.keys(fleetData || {}).forEach((sid) => {
+                updates['broadcasts/' + sid] = null;
+                updates['companies/' + u.uid + '/broadcasts/' + sid] = null;
+            });
+            if (!Object.keys(updates).length) return;
+            db.ref().update(updates).then(() => {
+                Object.keys(activeMarkers).forEach(id => { activeMarkers[id].marker.remove(); });
+                activeMarkers = {}; window.fleetData = fleetData = {}; writeSavedDrivers({}); renderFleetRosterAndMarkers();
+            }).catch((err) => alert('Could not delete: ' + (err && err.message ? err.message : err)));
         };
 
         window.selectDriver = function(sid) {
@@ -703,9 +844,45 @@ const merged = remoteData;
         if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initMap); } else { initMap(); }
         window.addEventListener('load', initMap);
     </script>
+<script id="smd-fleet-v2-js">
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const tabs = { new: [$('fcTabNew'), $('fcPaneNew')], trucks: [$('fcTabTrucks'), $('fcPaneTrucks')] };
+  function show(which) {
+    Object.keys(tabs).forEach((k) => { tabs[k][0].classList.toggle('on', k === which); tabs[k][1].hidden = k !== which; });
+    try { localStorage.setItem('smd_fleet_tab', which); } catch (e) {}
+  }
+  $('fcTabNew').addEventListener('click', () => show('new'));
+  $('fcTabTrucks').addEventListener('click', () => show('trucks'));
+  let start = 'new'; try { start = localStorage.getItem('smd_fleet_tab') || 'new'; } catch (e) {}
+  show(start === 'trucks' ? 'trucks' : 'new');
+
+  // truck count on the tab
+  const cnt = () => { const n = parseInt(($('driver-count').textContent || '0'), 10) || 0; $('fcCnt').textContent = n; };
+  new MutationObserver(cnt).observe($('driver-count'), { childList: true, characterData: true, subtree: true }); cnt();
+
+  const toast = (t) => { const el = $('fcToast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2600); };
+
+  // after a job goes out: confirm it and jump to the Trucks list
+  const orig = window.submitManualDispatch;
+  if (typeof orig === 'function') {
+    window.submitManualDispatch = async function (sendSms) {
+      const name = ($('modal-driver-name').value || '').trim();
+      await orig.apply(this, arguments);
+      if (name && !($('modal-driver-name').value || '').trim()) { toast('Job sent to ' + name); show('trucks'); }
+    };
+  }
+  // Enter key walks down the form
+  ['modal-driver-name', 'modal-driver-phone', 'modal-cust-name', 'modal-cust-phone'].forEach((id, i, arr) => {
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ($(arr[i + 1]) || $('modal-dest-address')).focus(); } });
+  });
+  // the panel layout changes the map size: keep the map sharp
+  window.addEventListener('resize', () => { try { window.map && window.map.resize(); } catch (e) {} });
+})();
+</script>
 <script id="smd-fleet-map-controls-v1">
 (function() {
-  window.fleetIs3D = false;
+  window.fleetIs3D = !!window.SMD3D;
   let selectedFleetSid = null;
 
   function getMap() {
@@ -747,20 +924,125 @@ const merged = remoteData;
     return out;
   }
 
+  // DRONE: tap a driver and the camera flies with that truck (drag = fly around it, pinch = up/down)
+  let fleetDrone = null, droneSid = null;
+  function ensureFleetDrone() {
+    const m = getMap();
+    if (fleetDrone || !m || !window.SMD3D) return fleetDrone;
+    fleetDrone = window.SMD3D.drone(m, { zoom: 17.8, pitch: 60 });
+    // The drone button now lives in the bottom button bar (the old floating one hid behind it on phones)
+    fleetDrone.btn = document.getElementById('fleet-drone-btn');
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const am = (typeof activeMarkers !== 'undefined') ? activeMarkers : {};
+      const v = droneSid && am[droneSid] && am[droneSid].marker;
+      if (!v || typeof v.getLngLat !== 'function' || !window.fleetIs3D) { fleetDrone.release(); return; }
+      const p = v.getLngLat();
+      fleetDrone.track({ lng: p.lng, lat: p.lat, bearing: v.brg || 0 });
+    };
+    requestAnimationFrame(loop);
+    return fleetDrone;
+  }
+  setInterval(ensureFleetDrone, 700);
+  const stopDrone = () => { droneSid = null; if (fleetDrone) fleetDrone.release(); };
+
+  // DRONE BUTTON: grab the picked truck (or the first one), drop down into the city and do a fly-around
+  window.fleetDroneGo = function() {
+    if (!ensureFleetDrone()) return;
+    const am = (typeof activeMarkers !== 'undefined') ? activeMarkers : {};
+    const pick = (droneSid && am[droneSid]) ? droneSid
+               : (selectedFleetSid && am[selectedFleetSid]) ? selectedFleetSid
+               : Object.keys(am)[0];
+    if (!pick) return;
+    if (!window.fleetIs3D) window.toggleFleet3D();
+    selectedFleetSid = droneSid = pick;
+    try { Object.keys(am).forEach((k) => { if (am[k].tagEl) am[k].tagEl.classList.toggle('sel', k === pick); }); } catch (e) {}
+    const v = am[pick].marker, p = v.getLngLat();
+    fleetDrone.recenter(17.8);
+    fleetDrone.track({ lng: p.lng, lat: p.lat, bearing: v.brg || 0 }); // start following right now
+    fleetDrone.tour();                                                    // climb, circle the truck, come back down
+  };
+
+  // Frame every truck so the group fills the screen (tight padding, tilted 3D), capped at street level
+  function fillScreenWithTrucks(m, trucks, duration, bearing) {
+    if (!m || !trucks || !trucks.length) return;
+    const pitch = window.fleetIs3D ? 50 : 0;
+    if (trucks.length === 1) {
+      m.easeTo({ center: [trucks[0].lng, trucks[0].lat], zoom: window.SMD3D ? 17.3 : 16.3, pitch: window.fleetIs3D ? 60 : 0, bearing: bearing || 0, duration: duration || 900 });
+      return;
+    }
+    const b = new mapboxgl.LngLatBounds();
+    trucks.forEach((e) => b.extend([e.lng, e.lat]));
+    const small = window.innerWidth < 768;
+    const pad = small ? { top: 70, bottom: 80, left: 30, right: 80 } : { top: 90, bottom: 90, left: 70, right: 90 };
+    let cam = null;
+    try { cam = m.cameraForBounds(b, { padding: pad, bearing: bearing || 0 }); } catch (e) {}
+    if (cam && cam.center) {
+      // a tilted camera sees further toward the top, so nudge zoom in a touch to keep the trucks big
+      m.easeTo({ center: cam.center, zoom: Math.min(17.2, cam.zoom + (pitch ? 0.35 : 0)), pitch: pitch, bearing: bearing || 0, duration: duration || 900 });
+    } else {
+      m.fitBounds(b, { padding: pad, maxZoom: 17.2, pitch: pitch, bearing: bearing || 0, duration: duration || 900 });
+    }
+  }
+  window.fillScreenWithTrucks = fillScreenWithTrucks;
+
+  // OPENING SHOT (once per page load, as soon as the trucks show up):
+  //  1) drone dives from high above the city down to the lead truck
+  //  2) slow orbit around it so you see the 3D buildings
+  //  3) pulls back so ALL trucks fill the screen (or stays close if there's only one)
+  // Touching the map at any point cancels the show and hands control back.
+  let introDone = false;
+  const pageOpenedAt = Date.now();
+  function openingShot() {
+    if (introDone) return;
+    if (Date.now() - pageOpenedAt > 30000) { introDone = true; return; } // don't yank the map around later
+    const m = getMap();
+    if (!m || typeof m.flyTo !== 'function' || typeof mapboxgl === 'undefined') return;
+    if (!(m._smdLoaded || (typeof m.loaded === 'function' && m.loaded()))) return;
+    const trucks = getValidEntries().filter((e) => e.lat !== null && e.lng !== null);
+    if (!trucks.length) return;
+    introDone = true;
+    if (droneSid) return; // someone already picked a truck
+
+    let cancelled = false;
+    const cancel = () => { if (!cancelled) { cancelled = true; try { m.stop(); } catch (e) {} } };
+    const el = m.getCanvasContainer ? m.getCanvasContainer() : m.getContainer();
+    ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => el.addEventListener(ev, cancel, { once: true, passive: true }));
+    const then = (fn) => m.once('moveend', () => { if (!cancelled) fn(); });
+
+    const lead = trucks[0];
+    const is3D = !!window.fleetIs3D;
+    // 1) the dive
+    m.flyTo({ center: [lead.lng, lead.lat], zoom: window.SMD3D ? 17.6 : 16.4, pitch: is3D ? 64 : 0, bearing: -35, duration: 3400, curve: 1.5, essential: true });
+    then(() => {
+      // 2) the orbit
+      m.easeTo({ bearing: 35, duration: 3200, easing: (t) => t, essential: true });
+      then(() => {
+        // 3) the reveal: every truck on screen, big
+        fillScreenWithTrucks(m, trucks, 2600, trucks.length > 1 ? -12 : 35);
+        cancelled = true; // show's over: later taps on the map shouldn't stop anything
+      });
+    });
+  }
+  const introTimer = setInterval(() => { openingShot(); if (introDone) clearInterval(introTimer); }, 400);
+
   const prevSelect = window.selectDriver;
   window.selectDriver = function(sid) {
     selectedFleetSid = sid;
+    if (ensureFleetDrone()) { droneSid = sid; fleetDrone.recenter(17.8); }
+    try { Object.keys(activeMarkers).forEach((k) => { if (activeMarkers[k].tagEl) activeMarkers[k].tagEl.classList.toggle('sel', k === sid); }); } catch (e) {}
     if (typeof prevSelect === 'function') prevSelect.apply(this, arguments);
     const m = getMap();
     const hit = getValidEntries().find(e => e.sid === sid);
     if (hit && m && typeof m.easeTo === 'function') {
       const targetLng = hit.lng !== null ? hit.lng : hit.destLng;
       const targetLat = hit.lat !== null ? hit.lat : hit.destLat;
-      m.easeTo({ center: [targetLng, targetLat], zoom: 15.8, bearing: 0, pitch: window.fleetIs3D ? 45 : 0, duration: 550 });
+      m.easeTo({ center: [targetLng, targetLat], zoom: window.SMD3D ? 16.6 : 15.8, pitch: window.fleetIs3D ? 55 : 0, duration: 550 });
     }
   };
 
   window.recenterFleetMap = function() {
+    if (fleetDrone && (selectedFleetSid || droneSid)) { droneSid = selectedFleetSid || droneSid; fleetDrone.recenter(17.8); return; }
     const m = getMap();
     if (!m || typeof m.easeTo !== 'function') return;
     const entries = getValidEntries();
@@ -768,14 +1050,15 @@ const merged = remoteData;
     if (hit) {
       const targetLng = hit.lng !== null ? hit.lng : hit.destLng;
       const targetLat = hit.lat !== null ? hit.lat : hit.destLat;
-      m.easeTo({ center: [targetLng, targetLat], zoom: 15.8, bearing: 0, pitch: window.fleetIs3D ? 45 : 0, duration: 500 });
+      m.easeTo({ center: [targetLng, targetLat], zoom: 15.8, bearing: 0, pitch: window.fleetIs3D ? 55 : 0, duration: 500 });
     } else if (typeof m.getCenter === 'function') {
       const c = m.getCenter();
-      m.easeTo({ center: [c.lng, c.lat], zoom: 14, bearing: 0, pitch: window.fleetIs3D ? 45 : 0, duration: 450 });
+      m.easeTo({ center: [c.lng, c.lat], zoom: 14, bearing: 0, pitch: window.fleetIs3D ? 55 : 0, duration: 450 });
     }
   };
 
   window.fitBothFleetAndDest = function() {
+    stopDrone();
     const m = getMap();
     if (!m || typeof mapboxgl === 'undefined') return;
     const entries = getValidEntries();
@@ -789,7 +1072,8 @@ const merged = remoteData;
       if (e.destLng !== null && e.destLat !== null) { bounds.extend([e.destLng, e.destLat]); pts++; }
     });
     if (pts >= 2 && typeof m.fitBounds === 'function') {
-      m.fitBounds(bounds, { padding: { top: 65, bottom: 75, left: 55, right: 55 }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: 550 });
+      const small = window.innerWidth < 768;
+      m.fitBounds(bounds, { padding: small ? { top: 70, bottom: 80, left: 30, right: 80 } : { top: 90, bottom: 90, left: 70, right: 90 }, maxZoom: 17, bearing: 0, pitch: window.fleetIs3D ? 45 : 0, duration: 700 });
     } else if (pts === 1) {
       window.recenterFleetMap();
     } else {
@@ -798,6 +1082,7 @@ const merged = remoteData;
   };
 
   window.resetFleetView = function() {
+    stopDrone();
     const m = getMap();
     if (!m || typeof mapboxgl === 'undefined') return;
     const entries = getValidEntries();
@@ -807,16 +1092,17 @@ const merged = remoteData;
       if (e.lng !== null && e.lat !== null) { bounds.extend([e.lng, e.lat]); pts++; }
     });
     if (pts >= 2 && typeof m.fitBounds === 'function') {
-      m.fitBounds(bounds, { padding: { top: 65, bottom: 75, left: 55, right: 55 }, maxZoom: 14.8, bearing: 0, pitch: window.fleetIs3D ? 45 : 0, duration: 550 });
+      fillScreenWithTrucks(m, entries.filter((e) => e.lat !== null && e.lng !== null), 900);
     } else if (pts === 1) {
       window.recenterFleetMap();
     } else if (typeof m.flyTo === 'function') {
-      m.flyTo({ center: [-95.2831, 29.9731], zoom: 12, bearing: 0, pitch: window.fleetIs3D ? 45 : 0, essential: true, duration: 700 });
+      m.flyTo({ center: [-95.2831, 29.9731], zoom: 12, bearing: 0, pitch: window.fleetIs3D ? 55 : 0, essential: true, duration: 700 });
     }
   };
 
   function applyFleet3DLayer(m) {
     if (!m || typeof m.getLayer !== 'function') return;
+    if (window.SMD3D) { try { window.SMD3D.dress(m); } catch (e) {} return; }
     try {
       if (m.getLayer('smd-fleet-3d-buildings')) return;
       const style = m.getStyle && m.getStyle();
@@ -851,10 +1137,10 @@ const merged = remoteData;
     if (!m || typeof m.easeTo !== 'function') return;
     window.fleetIs3D = !window.fleetIs3D;
     const btn = document.getElementById('fleet-3d-btn');
-    if (btn) btn.textContent = window.fleetIs3D ? '3D: ON' : '3D: OFF';
+    if (btn) btn.classList.toggle('smd-on', !!window.fleetIs3D);
     if (window.fleetIs3D) {
       applyFleet3DLayer(m);
-      m.easeTo({ pitch: 45, duration: 450 });
+      m.easeTo({ pitch: 55, duration: 450 });
     } else {
       m.easeTo({ pitch: 0, bearing: 0, duration: 450 });
     }
@@ -886,6 +1172,9 @@ const merged = remoteData;
     bindFleetBtn('fleet-fit-both-btn', window.fitBothFleetAndDest);
     bindFleetBtn('fleet-overview-btn', window.resetFleetView);
     bindFleetBtn('fleet-3d-btn', window.toggleFleet3D);
+    bindFleetBtn('fleet-drone-btn', window.fleetDroneGo);
+    const droneBtn = document.getElementById('fleet-drone-btn');
+    if (droneBtn) droneBtn.style.display = window.SMD3D ? '' : 'none';
     document.querySelectorAll('button[onclick="resetFleetView()"]').forEach((btn) => {
       if (btn.id === 'fleet-overview-btn' || btn.dataset.smdFleetBound === '2') return;
       btn.dataset.smdFleetBound = '2';
@@ -907,46 +1196,7 @@ const merged = remoteData;
   window.addEventListener('load', wireAllFleetBtns);
 })();
 </script>
-<script id="smd-clear-dispatch-ui">
-(function() {
-  function placeClearInHeader() {
-    const sug = document.getElementById('address-suggestions');
-    if (sug) sug.style.zIndex = '60';
 
-    const existing = document.getElementById('smd-clear-dispatch-btn');
-    if (existing && existing.dataset.inHeader === '1') return;
-    if (existing) existing.remove();
-
-    const heading = Array.from(document.querySelectorAll('h1,h2,h3,h4,div,span,p')).find(
-      (el) => el.children.length === 0 && /NEW JOB DISPATCH CONTROL/i.test(el.textContent || '')
-    );
-    if (!heading || !heading.parentElement) return;
-
-    const row = heading.parentElement;
-    row.style.display = 'flex';
-    row.style.alignItems = 'center';
-    row.style.justifyContent = 'space-between';
-    row.style.gap = '8px';
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'smd-clear-dispatch-btn';
-    btn.dataset.inHeader = '1';
-    btn.textContent = 'Clear Form';
-    btn.className = 'px-3 py-1 rounded-lg font-bold text-[11px] bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-700 transition cursor-pointer shrink-0';
-    btn.addEventListener('click', function(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof window.clearFleetDispatchForm === 'function') window.clearFleetDispatchForm();
-    });
-    row.appendChild(btn);
-  }
-
-  placeClearInHeader();
-  setInterval(placeClearInHeader, 800);
-  document.addEventListener('DOMContentLoaded', placeClearInHeader);
-})();
-</script>
 <script id="smd-account-isolation-hook">
 (function() {
   let lastAuthScope = null;
@@ -971,6 +1221,80 @@ const merged = remoteData;
   syncAccountRoster();
   setInterval(syncAccountRoster, 500);
   document.addEventListener('DOMContentLoaded', syncAccountRoster);
+})();
+</script>
+<script id="smd-fleet-page-gate">
+(function() {
+  async function enforceFleetGate() {
+    const auth = (window.firebase && typeof firebase.auth === 'function') ? firebase.auth() : null;
+    const db = (window.firebase && typeof firebase.database === 'function') ? firebase.database() : null;
+    if (!auth) return;
+
+    auth.onAuthStateChanged(async (user) => {
+      if (!user || user.isAnonymous || !user.emailVerified) {
+        window.location.replace('index.html?fleetGate=verify');
+        return;
+      }
+      if (!db) return;
+      try {
+        // Right after Stripe checkout the webhook can take a few seconds to unlock Fleet,
+        // so give it up to 20 seconds before bouncing anyone back to the subscribe screen.
+        const ref = db.ref('entitlements/' + user.uid + '/validUntil');
+        const justPaid = /[?&]checkout=success/.test(window.location.search);
+        const deadline = Date.now() + (justPaid ? 20000 : 0);
+        let validUntil = 0;
+        while (true) {
+          validUntil = Number((await ref.once('value')).val() || 0);
+          if (validUntil > Date.now() || Date.now() >= deadline) break;
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+        if (!(validUntil > Date.now())) {
+          window.location.replace('index.html?fleetGate=subscribe');
+        }
+      } catch (e) {
+        window.location.replace('index.html?fleetGate=error');
+      }
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', enforceFleetGate);
+  } else {
+    enforceFleetGate();
+  }
+})();
+</script>
+<script id="smd-driver-signal">
+// Green = location updated in the last 15 s, yellow = weak signal / dead zone (up to 60 s),
+// red = nothing for over a minute (phone off, app closed), grey = driver hasn't opened their link yet.
+(function () {
+  function ago(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + 's ago';
+    const m = Math.round(s / 60);
+    if (m < 60) return m + 'm ago';
+    return Math.round(m / 60) + 'h ago';
+  }
+  window.smdUpdateSignals = function () {
+    const now = Date.now();
+    document.querySelectorAll('.smd-sig').forEach(function (el) {
+      const ts = Number(el.dataset.ts) || 0, live = el.dataset.live === '1', paused = el.dataset.paused === '1';
+      const age = now - ts;
+      let cls = 'wait', txt = 'Waiting for driver';
+      if (live) {
+        if (paused) { cls = 'weak'; txt = 'App in background'; }
+        else if (age < 15000) { cls = 'live'; txt = 'Live'; }
+        else if (age < 60000) { cls = 'weak'; txt = 'Weak signal'; }
+        else { cls = 'lost'; txt = 'No signal'; }
+      }
+      el.className = 'smd-sig ' + cls + ' text-[10px]';
+      const b = el.querySelector('b'); if (b) b.textContent = txt;
+    });
+    document.querySelectorAll('.smd-sig-age').forEach(function (el) {
+      const ts = Number(el.dataset.ts) || 0;
+      el.textContent = el.dataset.live === '1' && ts ? 'Updated ' + ago(now - ts) : 'No GPS yet';
+    });
+  };
+  setInterval(window.smdUpdateSignals, 3000);
 })();
 </script>
 </body>

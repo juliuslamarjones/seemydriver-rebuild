@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Sonny and Son Pressure Washing · Live Tracking</title>
+<meta name="theme-color" content="#0a0a0a">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+<!-- the SeeMyDriver 3D engine (full web address, so this page also works when opened from Downloads) -->
+<script src="https://www.seemydriver.com/js/smd-city3d.js?v=93"></script>
+<style>
+  :root { --y: #facc15; --y2: #fde047; --k: #0a0a0a; --k2: #141414; --k3: #1f1f1f; --line: #2a2a2a; --mut: #a3a3a3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--k); color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  #map { position: fixed; inset: 0; }
+  .maplibregl-ctrl-top-right { top: calc(96px + env(safe-area-inset-top, 0px)); }
+
+  /* ---------- top brand bar ---------- */
+  .bar { position: fixed; z-index: 20; top: 0; left: 0; right: 0; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; display: flex; align-items: center; gap: 11px;
+         background: linear-gradient(180deg, rgba(10,10,10,.96), rgba(10,10,10,.82)); border-bottom: 2px solid var(--y); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .bar svg.logo { width: 58px; height: 58px; flex-shrink: 0; filter: drop-shadow(0 0 12px rgba(56,189,248,.55)); }
+  .logo .wave { animation: wave 2.6s linear infinite; }
+  @keyframes wave { from { transform: translateX(0); } to { transform: translateX(-22px); } }
+  .logo .spray circle { animation: drip 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  .logo .spray circle:nth-child(2n) { animation-delay: .6s; } .logo .spray circle:nth-child(3n) { animation-delay: 1.2s; }
+  @keyframes drip { 0% { opacity: 0; transform: translateY(2px) scale(.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-4px) scale(1.1); } }
+  @media (prefers-reduced-motion: reduce) { .logo .wave, .logo .spray circle { animation: none; } }
+  .smd { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #222; color: #9a9a9a; font-size: 12px; font-weight: 700; text-decoration: none; }
+  .smd b { color: #fff; font-weight: 900; }
+  .smd svg { width: 18px; height: 18px; }
+  .brand b { display: block; font-weight: 900; font-size: 27px; letter-spacing: -.015em; line-height: 1; text-shadow: 0 2px 14px rgba(250,204,21,.25); }
+  @media (min-width: 600px) { .brand b { font-size: 34px; } }
+  .brand b span { color: var(--y); }
+  .brand small { display: block; color: var(--y); font-weight: 900; font-size: 13.5px; letter-spacing: .2em; margin-top: 4px; }
+  @media (min-width: 600px) { .brand small { font-size: 15px; } }
+  .chip { margin-left: auto; display: flex; align-items: center; gap: 7px; background: rgba(250,204,21,.12); border: 1px solid rgba(250,204,21,.45); color: var(--y);
+          font-weight: 800; font-size: 11.5px; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--y); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(250,204,21,.7); } 70% { box-shadow: 0 0 0 9px rgba(250,204,21,0); } 100% { box-shadow: 0 0 0 0 rgba(250,204,21,0); } }
+
+  /* ---------- customer card (bottom sheet on phones, side panel on computers) ---------- */
+  .sheet { position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; max-height: 50dvh; overflow-y: auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+           background: linear-gradient(180deg, rgba(14,14,14,.97), #0a0a0a); border-top: 2px solid var(--y); border-radius: 22px 22px 0 0; box-shadow: 0 -20px 50px rgba(0,0,0,.6); }
+  @media (min-width: 900px) {
+    .sheet { left: 18px; right: auto; top: 112px; bottom: 18px; width: 390px; max-height: none; border: 1px solid #2e2a14; border-top: 3px solid var(--y); border-radius: 22px; }
+  }
+  .grab { width: 44px; height: 5px; border-radius: 9px; background: #3a3a3a; margin: -6px auto 12px; }
+  @media (min-width: 900px) { .grab { display: none; } }
+
+  .crew { display: flex; gap: 13px; align-items: center; }
+  .avatar { width: 62px; height: 62px; border-radius: 18px; flex-shrink: 0; position: relative; overflow: hidden; background: #111; border: 2px solid var(--y); }
+  .avatar svg { width: 100%; height: 100%; }
+  .crew .who { min-width: 0; }
+  .crew .who h2 { margin: 0; font-size: 21px; font-weight: 900; letter-spacing: -.01em; }
+  .crew .who h2 span { color: var(--y); }
+  .crew .who p { margin: 3px 0 0; color: var(--mut); font-size: 13px; }
+  .stars { color: var(--y); font-size: 12px; letter-spacing: 1px; margin-top: 3px; font-weight: 800; }
+
+  .eta { margin-top: 14px; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+  .eta div { background: var(--k2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 8px; text-align: center; }
+  .eta small { display: block; color: var(--mut); font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+  .eta b { display: block; font-size: 22px; font-weight: 900; margin-top: 3px; }
+  .eta .big b { color: var(--y); font-size: 26px; }
+
+  /* steps */
+  .steps { margin: 16px 0 4px; display: flex; align-items: flex-start; }
+  .step { flex: 1; text-align: center; position: relative; }
+  .step::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 3px; background: #2b2b2b; z-index: 0; }
+  .step:first-child::before { display: none; }
+  .step.on::before { background: var(--y); }
+  .dot { position: relative; z-index: 1; width: 28px; height: 28px; margin: 0 auto; border-radius: 50%; background: #1d1d1d; border: 2px solid #333; display: grid; place-items: center; font-size: 13px; transition: all .35s; }
+  .step.on .dot { background: var(--y); border-color: var(--y); color: #000; }
+  .step.now .dot { box-shadow: 0 0 0 5px rgba(250,204,21,.25); transform: scale(1.12); }
+  .step span { display: block; margin-top: 6px; font-size: 10.5px; font-weight: 800; color: #777; }
+  .step.on span { color: #fff; }
+
+  .msg { margin-top: 12px; background: rgba(250,204,21,.08); border: 1px solid rgba(250,204,21,.3); color: #fde68a; border-radius: 14px; padding: 11px 13px; font-size: 13.5px; line-height: 1.45; }
+  .msg b { color: #fff; }
+  .wash { margin-top: 12px; display: none; }
+  .wash .bar2 { height: 12px; border-radius: 99px; background: #1d1d1d; overflow: hidden; border: 1px solid #333; }
+  .wash .bar2 i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #a5f3fc, var(--y)); border-radius: 99px; transition: width .2s linear; }
+  .wash p { margin: 7px 0 0; font-size: 12.5px; color: var(--mut); font-weight: 700; }
+
+  .btns { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 50px; border-radius: 15px; font-weight: 900; font-size: 14.5px; text-decoration: none; cursor: pointer; border: 0; touch-action: manipulation; }
+  .btn.y { background: var(--y); color: #000; box-shadow: 0 8px 28px rgba(250,204,21,.3); }
+  .btn.k { background: var(--k3); color: #fff; border: 1px solid #333; }
+  .btn.full { grid-column: 1 / -1; }
+
+  /* done: before / after */
+  .done { display: none; margin-top: 4px; }
+  .done h3 { margin: 6px 0 2px; font-size: 22px; font-weight: 900; }
+  .done h3 span { color: var(--y); }
+  .done > p { margin: 0 0 12px; color: var(--mut); font-size: 13px; }
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ba div { height: 118px; border-radius: 14px; position: relative; overflow: hidden; border: 1px solid #333; }
+  .ba label { position: absolute; left: 8px; top: 8px; font-size: 10px; font-weight: 900; letter-spacing: .14em; padding: 4px 8px; border-radius: 7px; }
+  .ba .before { background:
+      radial-gradient(30% 22% at 30% 40%, rgba(40,35,25,.55), transparent 70%),
+      radial-gradient(25% 18% at 70% 70%, rgba(30,40,20,.5), transparent 70%),
+      radial-gradient(18% 14% at 60% 25%, rgba(20,20,15,.45), transparent 70%),
+      linear-gradient(135deg, #6f6a5f, #57534a); }
+  .ba .before label { background: rgba(0,0,0,.7); color: #fff; }
+  .ba .after { background: linear-gradient(135deg, #f8f7f3, #e7e5df); }
+  .ba .after::after { content: "✨"; position: absolute; right: 10px; bottom: 8px; font-size: 22px; }
+  .ba .after label { background: var(--y); color: #000; }
+  .ba small { position: absolute; left: 8px; bottom: 7px; font-size: 10px; color: rgba(0,0,0,.55); font-weight: 700; }
+  .ba .before small { color: rgba(255,255,255,.6); }
+
+  /* demo controls */
+  .demo { position: fixed; z-index: 21; right: 12px; top: calc(98px + env(safe-area-inset-top, 0px)); display: flex; gap: 7px; }
+  @media (min-width: 900px) { .demo { right: 70px; } }
+  .demo button { background: rgba(10,10,10,.85); color: var(--y); border: 1px solid rgba(250,204,21,.45); border-radius: 11px; font-weight: 800; font-size: 11.5px; padding: 8px 10px; cursor: pointer; backdrop-filter: blur(8px); }
+  .zoom { position: fixed; z-index: 21; right: 12px; top: calc(146px + env(safe-area-inset-top, 0px)); display: grid; gap: 7px; }
+  .zoom button { width: 46px; height: 46px; border-radius: 13px; background: rgba(10,10,10,.88); color: var(--y); border: 1px solid rgba(250,204,21,.5); font: 900 24px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; backdrop-filter: blur(8px); }
+  .zoom button:active { background: var(--y); color: #000; }
+  .demo button.on { background: var(--y); color: #000; }
+  @media (max-width: 599px) { .demo .lg { display: none; } .tag { top: calc(142px + env(safe-area-inset-top, 0px)); } }
+  .tag { position: fixed; z-index: 21; left: 12px; top: calc(98px + env(safe-area-inset-top, 0px)); background: rgba(10,10,10,.8); color: #d4d4d4; font-size: 10.5px; font-weight: 700; border: 1px solid #333; border-radius: 9px; padding: 6px 9px; }
+  @media (min-width: 900px) { .tag { left: 424px; } }
+
+  /* house label on the map */
+  .home-pin { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+  .home-pin b { background: var(--y); color: #000; font-weight: 900; font-size: 12px; padding: 6px 10px; border-radius: 10px; border: 2px solid #000; box-shadow: 0 6px 18px rgba(0,0,0,.5); white-space: nowrap; }
+  .home-pin i { width: 3px; height: 26px; background: linear-gradient(var(--y), transparent); }
+
+  /* celebration sparkles */
+  .spark { position: fixed; z-index: 30; pointer-events: none; font-size: 22px; animation: rise 2.6s ease-out forwards; }
+  @keyframes rise { 0% { transform: translate(0,0) scale(.4) rotate(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--dx), -220px) scale(1.25) rotate(160deg); opacity: 0; } }
+  .toast { position: fixed; z-index: 40; left: 50%; bottom: 52dvh; transform: translateX(-50%); background: var(--y); color: #000; font-weight: 800; font-size: 13px; padding: 10px 14px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); display: none; max-width: 90vw; text-align: center; }
+  .clouds { position: fixed; z-index: 2; left: 0; right: 0; top: 0; height: 34%; pointer-events: none; opacity: .85;
+      background:
+        radial-gradient(16% 10% at 12% 42%, rgba(255,255,255,.9), transparent 70%),
+        radial-gradient(22% 9% at 30% 30%, rgba(255,255,255,.75), transparent 70%),
+        radial-gradient(18% 10% at 58% 44%, rgba(255,255,255,.85), transparent 70%),
+        radial-gradient(24% 10% at 82% 32%, rgba(255,255,255,.75), transparent 70%),
+        radial-gradient(14% 8% at 96% 48%, rgba(255,255,255,.7), transparent 70%);
+      background-size: 150% 100%; animation: drift 80s linear infinite alternate;
+      -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+  @keyframes drift { from { background-position: 0 0; } to { background-position: 100% 0; } }
+  .gcredit { position: fixed; z-index: 16; right: 8px; bottom: calc(50dvh + 8px); max-width: 60vw; background: rgba(255,255,255,.88); color: #111; font: 600 10px/1.3 system-ui, sans-serif; padding: 4px 7px; border-radius: 6px; display: none; }
+  .gcredit b { font-weight: 800; margin-right: 4px; }
+  @media (min-width: 900px) { .gcredit { bottom: 8px; } }
+  .err { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 30px; z-index: 50; background: #0a0a0a; color: #fde68a; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="clouds"></div>
+
+<!-- BRAND BAR -->
+<header class="bar">
+  <!-- Sonny and Son badge: father + son wand mark with a water drop (original design) -->
+  <svg class="logo" viewBox="0 0 64 64" aria-label="Sonny and Son logo">
+    <defs>
+      <linearGradient id="wDrop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5f3fc"/><stop offset=".45" stop-color="#38bdf8"/><stop offset="1" stop-color="#0369a1"/></linearGradient>
+      <radialGradient id="wBg" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#0c2a40"/><stop offset="1" stop-color="#0a0a0a"/></radialGradient>
+      <clipPath id="wClip"><path d="M32 9 C25.5 18 21.5 23.5 21.5 29.2 a10.5 10.5 0 0 0 21 0 C42.5 23.5 38.5 18 32 9Z"/></clipPath>
+    </defs>
+    <circle cx="32" cy="32" r="30" fill="url(#wBg)" stroke="#facc15" stroke-width="3"/>
+    <circle cx="32" cy="32" r="24.5" fill="none" stroke="#38bdf8" stroke-width="1" opacity=".55"/>
+    <path d="M32 9 C25.5 18 21.5 23.5 21.5 29.2 a10.5 10.5 0 0 0 21 0 C42.5 23.5 38.5 18 32 9Z" fill="url(#wDrop)"/>
+    <g clip-path="url(#wClip)"><path class="wave" d="M10 31 q5.5-3 11 0 t11 0 t11 0 t11 0 t11 0 v20 H10z" fill="#0284c7" opacity=".55"/></g>
+    <path d="M26.6 28.6 a5.4 5.4 0 0 0 4.2 5.6" stroke="#e0f7ff" stroke-width="2.3" fill="none" stroke-linecap="round" opacity=".95"/>
+    <ellipse cx="28" cy="20.5" rx="1.6" ry="2.6" fill="#fff" opacity=".8" transform="rotate(20 28 20.5)"/>
+    <g class="spray" fill="#7dd3fc">
+      <circle cx="15" cy="21" r="1.7"/><circle cx="12.5" cy="27" r="1.2"/><circle cx="17.5" cy="15.5" r="1.1"/>
+      <circle cx="49" cy="21" r="1.7"/><circle cx="51.5" cy="27" r="1.2"/><circle cx="46.5" cy="15.5" r="1.1"/>
+    </g>
+    <text x="32" y="52" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="11.5" fill="#facc15" letter-spacing="1">S&amp;S</text>
+  </svg>
+  <div class="brand"><b>Sonny <span>and</span> Son</b><small>PRESSURE WASHING</small></div>
+  <div class="chip" id="chip"><i></i><span id="chipText">ON THE WAY</span></div>
+</header>
+
+<div class="tag">Live demo · sped up</div>
+<div class="demo"><button id="droneBtn">🚁 Drone</button><button id="skipBtn">⏭ Skip<span class="lg"> to arrival</span></button><button id="replayBtn">↺ Replay</button></div>
+<div class="zoom"><button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button></div>
+
+<!-- CUSTOMER CARD -->
+<section class="sheet" id="sheet">
+  <div class="grab"></div>
+  <div class="crew">
+    <div class="avatar">
+      <!-- crew photo placeholder: black shirt + yellow safety vest (swap in Sonny's real photo) -->
+      <svg viewBox="0 0 62 62"><rect width="62" height="62" fill="#1a1a1a"/><circle cx="31" cy="23" r="10" fill="#8a6a4f"/><path d="M10 62c1-14 9-21 21-21s20 7 21 21z" fill="#0a0a0a"/><path d="M17 62l4-19 6 4v15zM45 62l-4-19-6 4v15z" fill="#facc15"/><path d="M20 52h7M35 52h7" stroke="#e5e7eb" stroke-width="2"/></svg>
+    </div>
+    <div class="who">
+      <h2 id="headline"><span>Sonny</span> is on the way</h2>
+      <p>Owner · Sonny and Son Pressure Washing</p>
+      <div class="stars">★★★★★ <span style="color:#a3a3a3;font-weight:700">12 years serving Houston</span></div>
+    </div>
+  </div>
+
+  <div class="eta" id="etaRow">
+    <div class="big"><small>ARRIVING IN</small><b id="eta">-- min</b></div>
+    <div><small>DISTANCE</small><b id="dist">-- mi</b></div>
+    <div><small>SPEED</small><b id="spd">0</b></div>
+  </div>
+
+  <div class="steps" id="steps">
+    <div class="step on now" data-s="0"><div class="dot">🛻</div><span>On the way</span></div>
+    <div class="step" data-s="1"><div class="dot">📍</div><span>Arriving</span></div>
+    <div class="step" data-s="2"><div class="dot">💦</div><span>Washing</span></div>
+    <div class="step" data-s="3"><div class="dot">✨</div><span>Sparkling</span></div>
+  </div>
+
+  <div class="msg" id="msg">Your black truck and wash trailer are headed your way. <b>Watch them roll in live.</b></div>
+  <div class="wash" id="wash"><div class="bar2"><i id="washBar"></i></div><p id="washTxt">Washing your driveway… 0%</p></div>
+
+  <div class="btns" id="liveBtns">
+    <a class="btn y" id="callBtn" href="#">📞 Call Sonny</a>
+    <a class="btn k" id="textBtn" href="#">💬 Text</a>
+  </div>
+
+  <div class="done" id="done">
+    <h3>Sonny and Son just made it <span>shine ✨</span></h3>
+    <p>Here's your before and after. Thanks for trusting a family business.</p>
+    <div class="ba">
+      <div class="before"><label>BEFORE</label><small>Your before photo</small></div>
+      <div class="after"><label>AFTER</label><small>Your after photo</small></div>
+    </div>
+    <div class="btns">
+      <a class="btn y full" id="reviewBtn" href="#">⭐ Leave us a Google review</a>
+      <button class="btn k" id="shareBtn">📤 Share</button>
+      <a class="btn k" id="bookBtn" href="#">📅 Book again</a>
+    </div>
+  </div>
+  <a class="smd" href="https://www.seemydriver.com" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><ellipse cx="8.2" cy="12" rx="3.3" ry="4.2" fill="#facc15" stroke="#111" stroke-width="1.2"/><ellipse cx="15.8" cy="12" rx="3.3" ry="4.2" fill="#facc15" stroke="#111" stroke-width="1.2"/><circle cx="9" cy="12.6" r="1.5" fill="#111"/><circle cx="16.6" cy="12.6" r="1.5" fill="#111"/></svg><span>Powered by <b>SeeMyDriver</b></span></a>
+</section>
+
+<div class="toast" id="toast"></div>
+<div class="err" id="err">The 3D map engine didn't load. Check your internet connection and refresh.</div>
+
+<script>
+(function () {
+'use strict';
+// ====================== EDIT THESE ======================
+const BRAND = {
+  driver: 'Sonny',
+  phone: '',          // e.g. '8325551234'  -> Call / Text buttons
+  reviewUrl: '',      // your Google review link (Google Business Profile > Ask for reviews)
+  bookUrl: ''         // where "Book again" goes (website, booking page, or a tel: link)
+};
+// demo trip (Humble, TX). In the real app these come from the job you start.
+const START = [-95.2620, 29.9985];
+const HOME  = [-95.2395, 29.9885];
+// ========================================================
+
+const S3 = window.SMD3D;
+if (!S3 || !window.mapboxgl) { document.getElementById('err').style.display = 'grid'; return; }
+const $ = (id) => document.getElementById(id);
+const toast = (t) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2600); };
+
+// ---------- buttons ----------
+function wire(id, url, missing) {
+  const el = $(id); if (!el) return;
+  if (url) { el.href = url; if (/^https?:/.test(url)) el.target = '_blank'; }
+  else el.addEventListener('click', (e) => { e.preventDefault(); toast(missing); });
+}
+wire('callBtn', BRAND.phone ? 'tel:' + BRAND.phone : '', 'Add your phone number at the top of the page code');
+wire('textBtn', BRAND.phone ? 'sms:' + BRAND.phone : '', 'Add your phone number at the top of the page code');
+wire('reviewBtn', BRAND.reviewUrl, 'Add your Google review link at the top of the page code');
+wire('bookBtn', BRAND.bookUrl || (BRAND.phone ? 'tel:' + BRAND.phone : ''), 'Add your booking link at the top of the page code');
+$('shareBtn').addEventListener('click', async () => {
+  const data = { title: 'Sonny and Son Pressure Washing', text: 'Look how clean Sonny and Son got my driveway! ✨', url: location.href };
+  try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(data.text + ' ' + data.url); toast('Link copied'); } } catch (e) {}
+});
+
+// ---------- the truck: black mid-size pickup, yellow Sonny and Son door panels + stripe ----------
+// parts: [forward, right, length, width, base, top, colour]  (metres)
+S3.KINDS.sstruck = { len: 5.4, wid: 2.0, h: 1.86, kmin: 2.2, parts: [
+  [1.62, -0.82, .78, .3, 0, .78, 'tire'], [1.62, 0.82, .78, .3, 0, .78, 'tire'], [-1.42, -0.82, .78, .3, 0, .78, 'tire'], [-1.42, 0.82, .78, .3, 0, .78, 'tire'],
+  [1.62, -0.98, .44, .04, .17, .61, 'rim'], [1.62, 0.98, .44, .04, .17, .61, 'rim'], [-1.42, -0.98, .44, .04, .17, .61, 'rim'], [-1.42, 0.98, .44, .04, .17, .61, 'rim'],
+  [0, 0, 5.3, 1.86, .4, 1.0, 'body'],
+  [0, 0, 5.32, 1.88, .9, .97, 'accent'],                                     // yellow pinstripe all the way round
+  [1.95, 0, 1.4, 1.82, 1.0, 1.1, 'body'],                                    // hood
+  [0.35, 0, 2.0, 1.8, 1.0, 1.26, 'body'],                                    // cab
+  [0.35, 0, 2.02, 1.78, 1.26, 1.66, 'glass'],
+  [0.3, 0, 1.86, 1.74, 1.66, 1.78, 'body'],                                  // roof
+  [0.55, 0, .28, 1.3, 1.78, 1.86, 'accent'],                                 // amber light bar
+  [0.25, -0.935, 1.25, .03, .5, .86, 'logo'], [0.25, 0.935, 1.25, .03, .5, .86, 'logo'],   // door panels ("Sonny and Son")
+  [-1.55, 0, 2.1, 1.66, .98, 1.02, 'bed'],
+  [-1.55, -0.88, 2.15, .1, 1.0, 1.3, 'body'], [-1.55, 0.88, 2.15, .1, 1.0, 1.3, 'body'], [-2.62, 0, .1, 1.8, 1.0, 1.3, 'body'],
+  [2.67, 0, .05, 1.15, .58, .98, 'grille'], [2.68, -0.7, .05, .32, .82, .96, 'lamp'], [2.68, 0.7, .05, .32, .82, .96, 'lamp'],
+  [2.72, 0, .2, 1.9, .35, .55, 'grille'], [-2.7, 0, .18, 1.9, .38, .55, 'grille'],
+  [-2.67, -0.82, .05, .18, .86, 1.22, 'tail'], [-2.67, 0.82, .05, .18, .86, 1.22, 'tail'],
+  [-2.85, 0, .4, .14, .42, .5, 'grille']                                     // hitch
+] };
+S3.PALETTES.sstruck = { body: '#0b0c0f', accent: '#facc15', logo: '#facc15', glass: '#1e3a5f', tire: '#101010', rim: '#a1a1aa', bed: '#1c1f24', grille: '#202328', lamp: '#fff7d6', tail: '#ef4444' };
+// ---------- the wash trailer: water tank, pressure washer, yellow hose reel ----------
+S3.KINDS.washtrailer = { len: 3.8, wid: 2.0, h: 1.65, kmin: 2.2, parts: [
+  [2.25, 0, 1.3, .14, .38, .48, 'frame'],                                    // tongue
+  [0, 0, 3.4, 1.9, .42, .58, 'deck'],
+  [-0.2, -1.0, .72, .26, 0, .72, 'tire'], [-0.2, 1.0, .72, .26, 0, .72, 'tire'],
+  [-0.2, -1.0, .95, .3, .72, .8, 'accent'], [-0.2, 1.0, .95, .3, .72, .8, 'accent'],
+  [0.75, 0, 1.45, 1.35, .58, 1.62, 'tank'], [0.75, 0, 1.47, 1.37, 1.0, 1.1, 'accent'], [0.75, 0, 1.47, 1.37, 1.38, 1.46, 'accent'],
+  [-0.35, 0, .7, 1.0, .58, 1.18, 'machine'], [-0.35, 0, .72, 1.02, 1.18, 1.24, 'accent'],
+  [-1.15, 0, .62, 1.3, .58, 1.36, 'reel'], [-1.15, 0, .5, 1.34, .82, 1.12, 'hose'],
+  [-1.72, -0.82, .05, .16, .5, .7, 'tail'], [-1.72, 0.82, .05, .16, .5, .7, 'tail']
+] };
+S3.PALETTES.washtrailer = { frame: '#202328', deck: '#2a2d33', tire: '#101010', accent: '#facc15', tank: '#f4f4f5', machine: '#18181b', reel: '#facc15', hose: '#111111', tail: '#ef4444' };
+
+// ---------- other traffic: everyday cars ----------
+const CAR_COLORS = ['#f1f5f9', '#b91c1c', '#9ca3af', '#1d4ed8', '#4b5563', '#e7e2d6', '#111827', '#9ca3af'];
+CAR_COLORS.forEach((c, i) => {
+  S3.KINDS['car' + i] = { len: 4.6, wid: 1.85, h: 1.45, kmin: 2.2, parts: [
+    [1.45, -0.8, .66, .24, 0, .66, 'tire'], [1.45, 0.8, .66, .24, 0, .66, 'tire'], [-1.35, -0.8, .66, .24, 0, .66, 'tire'], [-1.35, 0.8, .66, .24, 0, .66, 'tire'],
+    [0, 0, 4.5, 1.8, .3, .86, 'body'],
+    [-0.15, 0, 2.5, 1.66, .86, 1.3, 'glass'],
+    [-0.2, 0, 2.2, 1.6, 1.3, 1.42, 'body'],
+    [2.26, -0.6, .05, .34, .6, .76, 'lamp'], [2.26, 0.6, .05, .34, .6, .76, 'lamp'],
+    [-2.26, -0.62, .05, .3, .6, .8, 'tail'], [-2.26, 0.62, .05, .3, .6, .8, 'tail']
+  ] };
+  S3.PALETTES['car' + i] = { body: c, glass: '#1e293b', tire: '#111111', lamp: '#fff7d6', tail: '#ef4444' };
+});
+// ---------- traffic signal on a mast arm (lights face oncoming traffic) ----------
+S3.KINDS.signal = { len: .6, wid: 4.6, h: 5.5, kmin: 2.2, parts: [
+  [0, 0, .24, .24, 0, 5.4, 'pole'],
+  [0, 2.2, .18, 4.4, 5.18, 5.38, 'pole'],
+  [0, 3.9, .46, .46, 3.95, 5.2, 'head'],
+  [.25, 3.9, .04, .3, 4.82, 5.12, 'red'], [.25, 3.9, .04, .3, 4.43, 4.73, 'amber'], [.25, 3.9, .04, .3, 4.04, 4.34, 'green'],
+  [0, 0, .5, .5, 0, .25, 'pole']
+] };
+S3.PALETTES.signal = { pole: '#52525b', head: '#18181b', red: '#5b1414', amber: '#5b4708', green: '#22ff88' };
+
+// ---------- map ----------
+mapboxgl.accessToken = 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
+const map = new mapboxgl.Map({ container: 'map', style: S3.STYLE, center: START, zoom: 16.5, pitch: 60, maxPitch: 80, attributionControl: true });
+S3.dress(map);
+map.on('load', () => {
+  try { map.setLight({ anchor: 'map', color: '#fff4dc', intensity: 0.55, position: [1.3, 210, 40] }); } catch (e) {}
+  prettyBuildings(); setTimeout(prettyBuildings, 1500);
+  try { map.setSky({ 'sky-color': '#2f86e0', 'horizon-color': '#cfe8ff', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.55, 'fog-color': '#e6f1ff', 'fog-ground-blend': 0.7 }); } catch (e) {}
+});
+
+// warm stone homes, light concrete mid-rise, blue-glass towers, with soft top-to-bottom shading
+function prettyBuildings() {
+  try {
+    map.getStyle().layers.forEach((l) => {
+      if (l.type !== 'fill-extrusion' || /^ss-|vehicle|tree|head|light/i.test(l.id)) return;
+      if (l['source-layer'] !== 'building' && !/build/i.test(l.id)) return;
+      const h = ['coalesce', ['get', 'render_height'], ['get', 'height'], 7];
+      map.setPaintProperty(l.id, 'fill-extrusion-color', ['interpolate', ['linear'], h, 0, '#efe6d6', 9, '#e4d8c4', 22, '#d3d8dd', 60, '#a9bccf', 150, '#7f97b0']);
+      map.setPaintProperty(l.id, 'fill-extrusion-opacity', 1);
+      map.setPaintProperty(l.id, 'fill-extrusion-vertical-gradient', true);
+    });
+  } catch (e) {}
+}
+
+const off = S3.offset, brgOf = S3.bearing;
+const R = Math.PI / 180;
+const segM = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos(a[1] * R) * 111320, (b[1] - a[1]) * 110574);
+const poly = (pts) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts.concat([pts[0]])] } });
+const circle = (c, r, n) => { const pts = []; for (let i = 0; i < (n || 18); i++) pts.push(off(c, i * 360 / (n || 18), r, 0)); return poly(pts); };
+const fc = (f) => ({ type: 'FeatureCollection', features: f });
+
+async function getRoute() {
+  const pair = START.join(',') + ';' + HOME.join(',');
+  try {
+    const r = await fetch('https://api.mapbox.com/directions/v5/mapbox/driving/' + pair + '?geometries=geojson&overview=full&access_token=' + mapboxgl.accessToken);
+    if (r.ok) { const j = await r.json(); const c = j.routes && j.routes[0] && j.routes[0].geometry.coordinates; if (c && c.length > 1) return c; }
+  } catch (e) {}
+  try {
+    const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + pair + '?overview=full&geometries=geojson');
+    if (r.ok) { const j = await r.json(); const c = j.routes && j.routes[0] && j.routes[0].geometry.coordinates; if (c && c.length > 1) return c; }
+  } catch (e) {}
+  return [START, HOME];
+}
+
+Promise.all([getRoute(), new Promise((res) => map.on('load', res))]).then(([coords]) => {
+  // route geometry helpers
+  const cum = [0]; for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + segM(coords[i - 1], coords[i]));
+  const L = cum[cum.length - 1] || 1;
+  const at = (m) => { m = Math.max(0, Math.min(L, m)); let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= m) lo = mid; else hi = mid; } const t = (m - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = coords[lo], b = coords[hi]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  const roadB = (m) => brgOf(at(m - 8), at(m + 8));
+
+  // gold route line
+  map.addSource('ss-route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } });
+  S3.routeLayers(map, 'ss-route', 'ss-route-line');
+  try {
+    const W = (a, b) => ['interpolate', ['exponential', 2], ['zoom'], 14, a, 19, b];
+    map.setPaintProperty('ss-route-line-glow', 'line-width', W(10, 80)); map.setPaintProperty('ss-route-line-glow', 'line-color', '#facc15');
+    map.setPaintProperty('ss-route-line-casing', 'line-width', W(6, 36));
+    map.setPaintProperty('ss-route-line', 'line-width', W(4, 24)); map.setPaintProperty('ss-route-line', 'line-color', '#facc15');
+    map.setPaintProperty('ss-route-line-dash', 'line-width', W(.8, 3.5));
+  } catch (e) {}
+
+  // ---- the customer's driveway (dirty -> clean) + glowing ring around the house ----
+  const END = coords[coords.length - 1];
+  const bEnd = brgOf(at(L - 20), END);
+  const axis = (bEnd + 90) % 360;                   // driveway runs away from the road, on the right
+  const N = off(END, bEnd, 0, 5.5);                 // near edge of the driveway (curb)
+  const DW = 6.5, DL = 15;                          // driveway width / length (m)
+  const rect = (from, to) => [off(N, axis, from, -DW / 2), off(N, axis, from, DW / 2), off(N, axis, to, DW / 2), off(N, axis, to, -DW / 2)];
+  const DRIVE_C = off(N, axis, DL / 2, 0), HOUSE_C = off(N, axis, DL + 9, 0);
+  const before = (map.getStyle().layers.find((l) => l.type === 'fill-extrusion') || {}).id;
+  const addFill = (id, paint) => { map.addSource(id, { type: 'geojson', data: fc([]) }); map.addLayer({ id: id, type: 'fill', source: id, paint: paint }, before); return map.getSource(id); };
+  const glowSrc = addFill('ss-glow', { 'fill-color': '#facc15', 'fill-opacity': ['get', 'o'] });
+  const dirtySrc = addFill('ss-dirty', { 'fill-color': '#6e695e', 'fill-opacity': 1 });
+  const stainSrc = addFill('ss-stains', { 'fill-color': ['get', 'c'], 'fill-opacity': ['get', 'o'] });
+  const cleanSrc = addFill('ss-clean', { 'fill-color': '#f7f6f1', 'fill-opacity': 1 });
+  const sheenSrc = addFill('ss-sheen', { 'fill-color': '#bae6fd', 'fill-opacity': ['get', 'o'] });
+  const spraySrc = addFill('ss-spray', { 'fill-color': '#e0f2fe', 'fill-opacity': ['get', 'o'] });
+  dirtySrc.setData(fc([poly(rect(0, DL))]));
+  // grime: dark oil spots + green mildew along the edges (same every time)
+  let sd = 11; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  const stains = [];
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * DL, w = (rnd() - .5) * (DW - 1.2), r = .4 + rnd() * 1.3, mildew = rnd() < .35;
+    const f = circle(off(N, axis, a, w), r, 12); f.properties = { c: mildew ? '#4b5a33' : '#38342c', o: .35 + rnd() * .4, a: a };
+    stains.push(f);
+  }
+  stainSrc.setData(fc(stains));
+  const pinEl = document.createElement('div'); pinEl.className = 'home-pin'; pinEl.innerHTML = '<b>🏠 Your home</b><i></i>';
+  new mapboxgl.Marker({ element: pinEl, anchor: 'bottom' }).setLngLat(HOUSE_C).addTo(map);
+
+  // smooth MapLibre 3D city (SeeMyDriver engine): drawn buildings + trees, no heavy photo tiles
+  const photoreal = false;
+
+  // ---- vehicles ----
+  const SCALE = 1.0;
+  const truck = S3.vehicleMarker(map, { kind: 'sstruck', scale: SCALE });
+  const trailer = S3.vehicleMarker(map, { kind: 'washtrailer', scale: SCALE });
+  if (S3.headlights) S3.headlights(map, truck);
+  try { S3.plantTrees(map, coords, START, 1800); } catch (e) {}
+
+  // stoplights at the corners where the route turns
+  const sigM = [];
+  for (let mm = 40; mm < L - 40 && sigM.length < 5; mm += 6) {
+    const d = Math.abs(((roadB(mm + 14) - roadB(mm - 14) + 540) % 360) - 180);
+    if (d > 55) { sigM.push(mm); mm += 70; }
+  }
+  if (sigM.length < 2) sigM.push(L * .35, L * .68);
+  sigM.forEach((mm) => {
+    const bin = roadB(mm - 25);
+    try { S3.vehicleMarker(map, { kind: 'signal', scale: .8 }).setLngLat(off(at(mm), bin, -10, 6)).setRotation((bin + 180) % 360); } catch (e) {}
+  });
+  // oncoming cars in the other lane + two parked by the house
+  const TL = Math.max(L - 120, L * .6);   // cars loop on this stretch, away from the house
+  const traffic = [];
+  for (let i = 0; i < 6; i++) {
+    try { traffic.push({ mk: S3.vehicleMarker(map, { kind: 'car' + i, scale: SCALE * .95 }), m: TL * (0.1 + i * 0.16), v: 9 + (i % 3) * 1.6 }); } catch (e) {}
+  }
+  try { S3.vehicleMarker(map, { kind: 'car6', scale: SCALE * .95 }).setLngLat(off(END, bEnd, -17, 3.2)).setRotation(bEnd); } catch (e) {}
+  try { S3.vehicleMarker(map, { kind: 'car7', scale: SCALE * .95 }).setLngLat(off(END, bEnd, 14, -3.6)).setRotation((bEnd + 180) % 360); } catch (e) {}
+  function moveTraffic(dt) {
+    const lat = -Math.max(3.4, 2.1 * (truck.k || 2.2 * SCALE));
+    traffic.forEach((c) => {
+      c.m -= c.v * dt; if (c.m < 0) c.m += TL;
+      const b = roadB(c.m);
+      c.mk.setLngLat(off(at(c.m), b, 0, lat)).setRotation((b + 180) % 360);
+    });
+  }
+
+  // ---- camera: follows the truck, but your zoom / drag always wins ----
+  let zoomAdj = 0, freeHold = false, freeUntil = 0, drone = null, orbitB = 0;
+  const cam = { c: null, z: 18.4, b: 0, p: 70 };
+  const DRONE_SECS = 12;
+  const lerpAng = (a, b, f) => (a + (((b - a + 540) % 360) - 180) * f + 360) % 360;
+  const syncCam = () => { cam.c = map.getCenter().toArray(); cam.z = map.getZoom(); cam.b = map.getBearing(); cam.p = map.getPitch(); };
+  const baseZ = () => (phase === 'drive' ? 18.4 : 19.2);
+  const clampAdj = (v) => Math.max(-4.4, Math.min(2.2, v));
+  map.on('movestart', (e) => { if (e.originalEvent) { freeHold = true; if (drone) { drone = null; droneUI(); } } });
+  map.on('moveend', (e) => { if (e.originalEvent) { freeHold = false; freeUntil = performance.now() + 3500; zoomAdj = clampAdj(map.getZoom() - baseZ()); } });
+  function follow(c, b, p, dt, now) {
+    if (freeHold || now < freeUntil) { syncCam(); return; }
+    let z = baseZ() + zoomAdj;
+    if (drone) {
+      const u = (now - drone.t0) / 1000 / DRONE_SECS;
+      if (u >= 1) { drone = null; droneUI(); }
+      else { const e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, up = Math.sin(Math.PI * u); b = (b + 360 * e) % 360; z -= 2.3 * up; p -= 20 * up; }
+    }
+    z = Math.max(14, Math.min(20.6, z));
+    if (!cam.c) syncCam();
+    const f = 1 - Math.exp(-dt * 5), fc = 1 - Math.exp(-dt * 12);
+    cam.c = [cam.c[0] + (c[0] - cam.c[0]) * fc, cam.c[1] + (c[1] - cam.c[1]) * fc];
+    cam.z += (z - cam.z) * f; cam.p += (p - cam.p) * f; cam.b = lerpAng(cam.b, b, f);
+    map.jumpTo({ center: cam.c, zoom: cam.z, bearing: cam.b, pitch: cam.p, padding: framing() });
+  }
+  function droneUI() { const b = $('droneBtn'); b.classList.toggle('on', !!drone); b.textContent = drone ? '■ Stop drone' : '🚁 Drone'; }
+  $('droneBtn').onclick = () => { if (phase === 'arriving') return; drone = drone ? null : { t0: performance.now() }; freeUntil = 0; droneUI(); };
+  const zoomBy = (d) => {
+    zoomAdj = clampAdj(zoomAdj + d);
+    if (freeHold || performance.now() < freeUntil || phase === 'arriving') map.easeTo({ zoom: map.getZoom() + d, duration: 280 });
+  };
+  $('zIn').onclick = () => zoomBy(.75);
+  $('zOut').onclick = () => zoomBy(-.75);
+
+  // ---- the show ----
+  const DRIVE_SECS = 46;                              // demo: the whole drive in ~46 s
+  const V = Math.max(16, L / DRIVE_SECS);             // demo speed (m/s)
+  const REAL_V = 13;                                  // what the ETA pretends (~30 mph)
+  const PARK = off(END, bEnd, -3, 3.2);               // parked at the curb in front of the house
+  let phase, m, t0, camB, last, washT, sparkled;
+  function reset(skip) {
+    drone = null; droneUI(); freeUntil = 0; cam.c = null;
+    phase = skip ? 'arriving' : 'drive'; m = skip ? L : 0; t0 = performance.now(); camB = null; last = performance.now(); washT = 0; sparkled = false;
+    cleanSrc.setData(fc([])); sheenSrc.setData(fc([])); spraySrc.setData(fc([]));
+    stainSrc.setData(fc(stains));
+    $('done').style.display = 'none'; $('liveBtns').style.display = 'grid'; $('etaRow').style.display = 'grid'; $('wash').style.display = 'none';
+    setStep(skip ? 1 : 0);
+    if (skip) startArrival(); else { $('headline').innerHTML = '<span>Sonny</span> is on the way'; $('chipText').textContent = 'ON THE WAY'; $('msg').innerHTML = 'Your black truck and wash trailer are headed your way. <b>Watch them roll in live.</b>'; }
+  }
+  function setStep(n) {
+    document.querySelectorAll('.step').forEach((el) => { const s = +el.dataset.s; el.classList.toggle('on', s <= n); el.classList.toggle('now', s === n); });
+  }
+  function placeTrain(p, b, mm) {
+    truck.setLngLat(p).setRotation(b);
+    const k = truck.k || 2.2 * SCALE;                     // vehicles are drawn bigger than life; keep the hitch tight at any zoom
+    const gap = (2.7 + 0.45 + 1.9) * k;
+    const tp = mm != null ? at(mm - gap) : off(p, b, -gap, 0);
+    const tb = mm != null ? roadB(mm - gap) : b;
+    trailer.setLngLat(tp).setRotation(tb);
+  }
+  const framing = () => {
+    const w = innerWidth, h = innerHeight;
+    return w >= 900 ? { left: 420, right: 40, top: 110, bottom: 40 } : { left: 0, right: 0, top: 90, bottom: Math.round(h * 0.48) };
+  };
+  function startArrival() {
+    phase = 'arriving'; t0 = performance.now();
+    setStep(1); $('chipText').textContent = 'ARRIVING';
+    $('headline').innerHTML = '<span>Sonny</span> is pulling up';
+    $('msg').innerHTML = 'Sonny and Son is <b>pulling into your driveway right now.</b> Look outside! 👋';
+    $('eta').textContent = 'Now'; $('dist').textContent = '0.0 mi'; $('spd').textContent = '0';
+    map.flyTo({ center: DRIVE_C, zoom: 19.2, pitch: 64, bearing: (axis + 200) % 360, duration: 3800, curve: 1.4, padding: framing(), essential: true });
+  }
+  function startWash() {
+    phase = 'wash'; washT = performance.now(); orbitB = map.getBearing(); cam.c = null;
+    setStep(2); $('chipText').textContent = 'WASHING';
+    $('headline').innerHTML = '<span>Sonny</span> is washing';
+    $('msg').innerHTML = 'Your driveway is getting <b>blasted clean</b>. Watch the grime disappear.';
+    $('etaRow').style.display = 'none'; $('wash').style.display = 'block';
+  }
+  function finish() {
+    phase = 'done'; setStep(3); $('chipText').textContent = 'ALL DONE ✨';
+    $('headline').innerHTML = 'All <span>done</span>, sparkling clean';
+    $('msg').innerHTML = 'Job complete. <b>Your driveway looks brand new.</b>';
+    $('wash').style.display = 'none'; $('liveBtns').style.display = 'none'; $('done').style.display = 'block';
+    spraySrc.setData(fc([]));
+    celebrate();
+  }
+  function celebrate() {
+    if (sparkled) return; sparkled = true;
+    const icons = ['✨', '💦', '⭐', '✨', '💧'];
+    for (let i = 0; i < 34; i++) setTimeout(() => {
+      const s = document.createElement('div'); s.className = 'spark'; s.textContent = icons[i % icons.length];
+      const wide = innerWidth >= 900;
+      s.style.left = (wide ? 420 + Math.random() * (innerWidth - 460) : Math.random() * innerWidth) + 'px';
+      s.style.top = (wide ? innerHeight * (.4 + Math.random() * .4) : innerHeight * (.2 + Math.random() * .25)) + 'px';
+      s.style.setProperty('--dx', (Math.random() * 120 - 60) + 'px');
+      document.body.appendChild(s); setTimeout(() => s.remove(), 2700);
+    }, i * 60);
+  }
+
+  $('replayBtn').onclick = () => reset(false);
+  $('skipBtn').onclick = () => reset(true);
+  reset(false);
+
+  const WASH_SECS = 20;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    // pulsing ring around the house
+    const pulse = .5 + .5 * Math.sin(now / 420);
+    moveTraffic(dt);
+    glowSrc.setData(fc([Object.assign(circle(DRIVE_C, 15 + pulse * 3, 40), { properties: { o: .1 + pulse * .12 } }), Object.assign(circle(DRIVE_C, 11, 40), { properties: { o: .08 } })]));
+
+    if (phase === 'drive') {
+      // slow down for the last stretch so the arrival feels real
+      const left = L - m, v = left < 160 ? Math.max(5, V * left / 160) : V;
+      m = Math.min(L, m + v * dt);
+      const p = at(m), b = roadB(m);
+      placeTrain(p, b, m);
+      const remain = L - m;
+      $('eta').textContent = Math.max(1, Math.round(remain / REAL_V / 60)) + ' min';
+      $('dist').textContent = (remain / 1609.34).toFixed(1) + ' mi';
+      $('spd').textContent = String(left < 160 ? Math.round(12 + 15 * left / 160) : 28 + Math.round(4 * Math.sin(now / 900)));
+      camB = camB == null ? b : (camB + (((b - camB + 540) % 360) - 180) * (1 - Math.exp(-dt / 1.1)) + 360) % 360;
+      const sway = 22 * Math.sin(now / 6500);
+      follow(p, (camB + sway + 360) % 360, 70, dt, now);
+      if (!photoreal) S3.keepTrees(map, coords, p);
+      if (m >= L - 0.5) startArrival();
+    } else if (phase === 'arriving') {
+      // ease the truck from the end of the route into its parking spot at the curb
+      const u = Math.min(1, (now - t0) / 2600), e = 1 - Math.pow(1 - u, 3);
+      const p = [END[0] + (PARK[0] - END[0]) * e, END[1] + (PARK[1] - END[1]) * e];
+      placeTrain(p, bEnd, null);
+      syncCam();
+      if (now - t0 > 4600) startWash();
+    } else if (phase === 'wash' || phase === 'done') {
+      placeTrain(PARK, bEnd, null);
+      // slow orbit around the house
+      orbitB = (orbitB + dt * (phase === 'done' ? 4 : 7)) % 360;
+      follow(DRIVE_C, orbitB, 62, dt, now);
+      if (phase === 'wash') {
+        const u = Math.min(1, (now - washT) / 1000 / WASH_SECS);
+        const edge = DL * u;
+        cleanSrc.setData(fc([poly(rect(0, Math.max(.01, edge)))]));
+        stainSrc.setData(fc(stains.filter((s) => s.properties.a > edge + .6)));
+        // fresh wet sheen right behind the spray
+        sheenSrc.setData(fc([Object.assign(poly(rect(Math.max(0, edge - 3), Math.max(.02, edge))), { properties: { o: .35 } })]));
+        // spray droplets dancing along the cleaning edge
+        const drops = [];
+        for (let i = 0; i < 46; i++) {
+          const a = edge + (Math.random() - .3) * 1.8, w = (Math.random() - .5) * DW;
+          const f = circle(off(N, axis, a, w), .12 + Math.random() * .35, 7); f.properties = { o: .45 + Math.random() * .5 }; drops.push(f);
+        }
+        spraySrc.setData(fc(drops));
+        $('washBar').style.width = Math.round(u * 100) + '%';
+        $('washTxt').textContent = u < 1 ? 'Washing your driveway… ' + Math.round(u * 100) + '%' : 'Rinsing up…';
+        if (u >= 1) { sheenSrc.setData(fc([Object.assign(poly(rect(0, DL)), { properties: { o: .18 } })])); finish(); }
+      }
+    }
+  }
+  requestAnimationFrame(frame);
+});
+})();
+</script>
+</body>
+</html>

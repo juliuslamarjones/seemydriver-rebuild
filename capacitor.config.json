@@ -9,7 +9,8 @@
     ]
   },
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": true,
+    "useLegacyBridge": true
   },
   "plugins": {
     "SplashScreen": {

@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SeeMyDriver Demo Fleet · Fleet Command</title>
+<meta name="description" content="Real-time 3D Fleet Command telemetry powered by SeeMyDriver Demo Fleet.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="SeeMyDriver Demo Fleet · Live 3D GPS Command">
+<meta property="og:description" content="Watch 10 live fleet units running real streets in 3D telemetry.">
+<meta property="og:url" content="https://seemydriver.com/see-my-driver-demo-fleet.html">
+<meta property="og:type" content="website">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Barlow:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--panel:#0c0d10;--panel2:#15171c;--line:#23262e;--ink:#f7f7f5;--mute:#9aa1ad;--gold:#fbbf24;--gold2:#f59e0b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#2a2206 0,#000 55%) #000;color:var(--ink);font:15px/1.5 "Barlow",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.demo{background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#000;text-align:center;font:800 12px/1.3 "Barlow",sans-serif;letter-spacing:.04em;padding:7px 12px}
+.wrap{max-width:1440px;margin:0 auto;padding:14px max(2.5vw,12px) 26px}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+.brand-lockup{display:flex;align-items:center;gap:12px}
+.smd-badge{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#fbbf24,#f59e0b);display:grid;place-items:center;box-shadow:0 0 25px rgba(251,191,36,.45);flex:none;font-size:28px;line-height:1}
+.mark{display:flex;flex-direction:column;line-height:.9}
+.mark .n{font:italic 900 clamp(40px,6.4vw,66px)/.85 "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 3px 0 #000,0 0 22px rgba(251,191,36,.28);-webkit-text-stroke:1px #000}
+.mark .n span{color:var(--gold)}
+.mark .c{font:italic 900 clamp(17px,2.5vw,25px)/1 "Barlow Condensed",sans-serif;color:var(--gold);margin-top:2px;letter-spacing:.02em}
+.live{display:inline-flex;align-items:center;gap:8px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);color:var(--gold);padding:7px 14px;border-radius:999px;font-weight:900;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--gold);animation:ping 1.6s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(251,191,36,.67)}70%{box-shadow:0 0 0 9px rgba(251,191,36,0)}100%{box-shadow:0 0 0 0 rgba(251,191,36,0)}}
+.kpis{margin-left:auto;display:grid;grid-template-columns:repeat(4,minmax(0,auto));gap:8px}
+.kpi{background:rgba(12,13,16,.8);border:1px solid var(--line);border-radius:14px;padding:7px 14px;min-width:104px}
+.kpi small{display:block;color:var(--mute);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.kpi b{font:800 26px/1.05 "Barlow Condensed",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:14px}
+.stage{position:relative;height:clamp(560px,78vh,840px);border-radius:22px;overflow:hidden;border:1px solid rgba(251,191,36,.28);background:#1a1d24;box-shadow:0 0 50px rgba(251,191,36,.08)}
+.stage::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;z-index:4;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+#map{position:absolute;inset:0}
+.maplibregl-ctrl-attrib{font-size:11px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;z-index:2;color:var(--mute);font-weight:800;pointer-events:none}
+.ctrls{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:8px;z-index:3}
+.ctrls button{background:rgba(12,13,16,.9);color:var(--ink);border:1px solid #2c3039;border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;font-weight:800;font-size:14px;backdrop-filter:blur(6px)}
+.ctrls button.on{background:var(--gold);border-color:var(--gold);color:#000}
+.mode{position:absolute;left:14px;top:14px;z-index:3;background:rgba(12,13,16,.9);border:1px solid rgba(251,191,36,.28);border-radius:12px;padding:8px 12px;font-weight:900;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);backdrop-filter:blur(6px)}
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.92);color:#fff;border:1px solid rgba(251,191,36,.42);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:800;display:none;max-width:calc(100% - 24px);text-align:center}
+.toast.show{display:block;animation:rise .3s ease-out}
+@keyframes rise{from{transform:translate(-50%,10px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.vtag{display:flex;align-items:center;gap:5px;font:900 11px/1 "Barlow",sans-serif;color:#000;background:var(--gold);padding:4px 8px 4px 5px;border-radius:8px;border:1.5px solid #000;white-space:nowrap;transition:opacity .25s ease;cursor:pointer;transform-origin:50% 100%;will-change:opacity;box-shadow:0 4px 10px rgba(0,0,0,.53)}
+.vtag i{font-style:normal;background:#000;color:var(--gold);border-radius:5px;padding:2px 5px}
+.vtagbox{pointer-events:auto}
+.vtag.sel{transform:scale(1.2);background:#fff;box-shadow:0 0 0 3px var(--gold),0 6px 16px rgba(0,0,0,.67)}
+.vtag.stop{background:#4ade80}
+.side{display:flex;flex-direction:column;gap:12px;min-height:0}
+.card{background:linear-gradient(180deg,#12141c,#0c0d10);border:1px solid var(--line);border-radius:20px;padding:14px}
+.k{color:var(--mute);font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.drv{display:flex;align-items:center;gap:12px}
+.av{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#fbbf24,#f59e0b);display:grid;place-items:center;font:900 20px "Barlow Condensed",sans-serif;color:#000;flex:none}
+.drv h2{margin:0;font:800 22px/1.1 "Barlow Condensed",sans-serif}
+.drv p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.st{margin-left:auto;display:inline-flex;align-items:center;gap:6px;background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.27);border-radius:999px;padding:4px 10px;font-weight:800;font-size:12px;white-space:nowrap}
+.st i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.st.arr{background:rgba(251,191,36,.1);color:var(--gold);border-color:rgba(251,191,36,.35)}
+.st.dlv{background:rgba(96,165,250,.1);color:#93c5fd;border-color:rgba(96,165,250,.35)}
+.rows{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:12px;font-size:14px}
+.rows span{color:var(--mute);font-weight:700}.rows b{font-weight:800;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.big div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:7px 10px}
+.big small{display:block;color:var(--mute);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.big b{font:800 24px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.big b.g{color:var(--gold)}
+.bar{height:7px;border-radius:99px;background:#1f222a;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold2),var(--gold));border-radius:99px;transition:width .4s}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;border-radius:14px;font-weight:900;text-decoration:none;font-size:14px;border:0}
+.btn.g{background:var(--gold);color:#000;box-shadow:0 0 22px rgba(251,191,36,.25)}
+.btn.d{background:var(--panel2);border:1px solid #33363f;color:#fff}
+.roster{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:340px;overflow:auto}
+.rrow{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:12px;padding:7px 8px;color:var(--ink);min-height:48px}
+.rrow:hover{background:rgba(255,255,255,.03)}
+.rrow.sel{background:rgba(251,191,36,.07);border-color:rgba(251,191,36,.35)}
+.rrow .u{font:900 15px "Barlow Condensed",sans-serif;background:var(--gold);color:#000;border-radius:8px;text-align:center;padding:4px 0}
+.rrow .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow .nm small{display:block;color:var(--mute);font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow .rt{text-align:right;font:800 16px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rrow .rt small{display:block;color:var(--mute);font:700 11px "Barlow",sans-serif}
+.feed{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.feed li{display:flex;gap:8px;color:#d7d9de;animation:rise2 .35s ease-out}
+.feed time{color:var(--gold);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:62px}
+@keyframes rise2{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.foot{color:var(--mute);font-size:12px;text-align:center;line-height:1.6;margin-top:14px}
+.foot b{color:var(--gold)}
+@media(max-width:1100px){.main{grid-template-columns:minmax(0,1fr)}.stage{height:64vh;min-height:440px}.kpis{margin-left:0;width:100%;grid-template-columns:repeat(4,minmax(0,1fr))}.kpi{min-width:0;padding:6px 10px}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ctrls button{min-height:40px;min-width:40px;padding:0 11px;font-size:13px}.roster{max-height:none}}
+</style>
+</head>
+<body>
+<div class="demo"><b>LIVE TELEMETRY PREVIEW</b> · SeeMyDriver Demo Fleet · simulated fleet, real streets</div>
+<div class="wrap">
+  <header class="top">
+    <div class="brand-lockup">
+      <div class="smd-badge" aria-hidden="true">👀</div>
+      <div class="mark"><span class="n">See<span>MyDriver</span></span><span class="c">Demo Fleet</span></div>
+    </div>
+    <div class="live"><i></i>10 units live</div>
+    <div class="kpis">
+      <div class="kpi"><small>Units on road</small><b id="kVans">10</b></div>
+      <div class="kpi"><small>Delivered today</small><b id="kDel">37</b></div>
+      <div class="kpi"><small>On time</small><b>98%</b></div>
+      <div class="kpi"><small>Miles today</small><b id="kMi">412</b></div>
+    </div>
+  </header>
+  <div class="main">
+    <div class="stage">
+      <div id="map"></div>
+      <div class="loading" id="loading">Loading your fleet…</div>
+      <div class="mode" id="mode">Overview</div>
+      <div class="ctrls">
+        <button id="bOver" class="on" type="button">Overview</button>
+        <button id="bTour" type="button">Tour</button>
+        <button id="b3d" class="on" type="button">3D</button>
+        <button id="bIn" type="button" aria-label="Zoom in">+</button>
+        <button id="bOut" type="button" aria-label="Zoom out">−</button>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <aside class="side">
+      <div class="card" id="selCard">
+        <div class="drv"><div class="av" id="sAv">07</div><div><h2 id="sName">Tap any unit</h2><p id="sVeh">Fleet Sprinter · Unit 07</p></div><span class="st" id="sSt"><i></i><span id="sStTxt">En route</span></span></div>
+        <div class="rows">
+          <span>Carrying</span><b id="sCargo">--</b>
+          <span>Next stop</span><b id="sDest">--</b>
+        </div>
+        <div class="big">
+          <div><small>ETA</small><b class="g" id="sEta">--</b></div>
+          <div><small>Miles</small><b id="sDist">--</b></div>
+          <div><small>MPH</small><b id="sMph">--</b></div>
+        </div>
+        <div class="bar"><i id="sBar"></i></div>
+        <div class="acts">
+          <a class="btn g" href="tel:+18327740529">📞 Call dispatch</a>
+          <a class="btn d" id="sText" href="sms:+16013077799">💬 Message driver</a>
+        </div>
+      </div>
+      <div class="card">
+        <div class="k">Drivers on the road</div>
+        <div class="roster" id="roster"></div>
+      </div>
+      <div class="card">
+        <div class="k">Live activity</div>
+        <ul class="feed" id="feed"></ul>
+      </div>
+    </aside>
+  </div>
+  <div class="foot">© 2026 <b>SeeMyDriver Demo Fleet</b> · Real-Time Cloud GPS Telemetry · Developed &amp; Architected by Julius Jones</div>
+</div>
+
+<script>
+{
+// ================= SETTINGS =================
+const START_VIEW = { center: [-95.3660, 29.7575], zoom: 15.6, pitch: 55, bearing: -55 };
+const COURSE_ZOOM = 16.0;
+const SIM = 1.6;
+const TRUCK = 2.6;           // vans, x real size
+const BUS = { len: 42, wid: 6.5, h: 13 };
+const CAR = 2.4;
+const TREE_H = [18, 25];
+const BLD_SCALE = 1.3, BLD_MIN = 22;
+const CAM_PITCH = 58, FOLLOW_ZOOM = 17.1;
+const DRIVERS = ["Marcus T.", "Andre W.", "Keisha R.", "Luis M.", "Tasha B.", "Devon K.", "Rico S.", "Angela P.", "Jamal H.", "Brittany C."];
+const CARGO = ["Legal documents", "Sofa & loveseat", "Washer & dryer", "Medical supplies", "Retail returns (14 boxes)", "Auto parts", "Catering trays", "Office equipment", "Pallet freight", "King mattress", "Store pickup · TV", "Signed contracts"];
+const DESTS = ["Downtown law office", "Midtown apartment", "Customer home · Heights", "Medical center clinic", "Warehouse dock", "Auto shop · EaDo", "Event venue", "Office tower lobby", "Retail store", "Residence · Montrose"];
+// ============================================
+const MI = 1609.34;
+const $ = id => document.getElementById(id);
+
+// ---------- geometry helpers ----------
+const R = 6371008.8, rad = d => d * Math.PI / 180;
+function hav(a, b){
+  const dLat = rad(b[1]-a[1]), dLng = rad(b[0]-a[0]);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const pathLen = pts => { let L = 0; for (let i = 1; i < pts.length; i++) L += hav(pts[i-1], pts[i]); return L; };
+const toXY = (p, o) => [(p[0]-o[0]) * Math.cos(rad(o[1])) * 111320, (p[1]-o[1]) * 110574];
+const toLL = (q, o) => [o[0] + q[0] / (Math.cos(rad(o[1])) * 111320), o[1] + q[1] / 110574];
+let COURSE = [], CUM = [], LEN = 1;
+function setCourse(pts){
+  COURSE = pts; CUM = [0];
+  for (let i = 1; i < pts.length; i++) CUM.push(CUM[i-1] + hav(pts[i-1], pts[i]));
+  LEN = CUM[CUM.length-1] || 1;
+}
+function pointAt(m){
+  m = ((m % LEN) + LEN) % LEN;
+  let lo = 0, hi = CUM.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (CUM[mid] <= m) lo = mid; else hi = mid; }
+  const a = COURSE[lo], b = COURSE[hi], seg = (CUM[hi] - CUM[lo]) || 1, t = (m - CUM[lo]) / seg;
+  return [a[0] + (b[0]-a[0]) * t, a[1] + (b[1]-a[1]) * t];
+}
+function geoBearing(a, b){
+  const y = Math.sin(rad(b[0]-a[0])) * Math.cos(rad(b[1]));
+  const x = Math.cos(rad(a[1]))*Math.sin(rad(b[1])) - Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));
+  return Math.atan2(y, x) * 180 / Math.PI;
+}
+
+// ---------- street graph + loop builder ----------
+function buildGraph(segs, tol){
+  const n = segs.length, cuts = segs.map(() => [0, 1]);
+  const box = segs.map(s => [Math.min(s[0], s[2]) - tol, Math.min(s[1], s[3]) - tol, Math.max(s[0], s[2]) + tol, Math.max(s[1], s[3]) + tol]);
+  const proj = (px, py, s, out) => {
+    const sx = s[2] - s[0], sy = s[3] - s[1], L2 = sx*sx + sy*sy; if (L2 < 1e-6) return;
+    const t = ((px - s[0])*sx + (py - s[1])*sy) / L2;
+    if (t <= 0 || t >= 1) return;
+    if (Math.hypot(s[0] + sx*t - px, s[1] + sy*t - py) < tol) out.push(t);
+  };
+  for (let i = 0; i < n; i++) {
+    const a = segs[i], ba = box[i];
+    for (let j = i + 1; j < n; j++) {
+      const bb = box[j];
+      if (bb[0] > ba[2] || bb[2] < ba[0] || bb[1] > ba[3] || bb[3] < ba[1]) continue;
+      const c = segs[j];
+      const rx = a[2]-a[0], ry = a[3]-a[1], sx = c[2]-c[0], sy = c[3]-c[1], den = rx*sy - ry*sx;
+      if (Math.abs(den) > 1e-9) {
+        const t = ((c[0]-a[0])*sy - (c[1]-a[1])*sx) / den, u = ((c[0]-a[0])*ry - (c[1]-a[1])*rx) / den;
+        const et = tol / (Math.hypot(rx, ry) || 1), eu = tol / (Math.hypot(sx, sy) || 1);
+        if (t > -et && t < 1 + et && u > -eu && u < 1 + eu) {
+          cuts[i].push(Math.min(1, Math.max(0, t))); cuts[j].push(Math.min(1, Math.max(0, u)));
+        }
+      }
+      proj(c[0], c[1], a, cuts[i]); proj(c[2], c[3], a, cuts[i]);
+      proj(a[0], a[1], c, cuts[j]); proj(a[2], a[3], c, cuts[j]);
+    }
+  }
+  const nodes = [], adj = [], grid = new Map(), seen = new Set();
+  const nodeAt = (x, y) => {
+    const gx = Math.floor(x / tol), gy = Math.floor(y / tol);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const arr = grid.get((gx + dx) + "," + (gy + dy));
+      if (arr) for (const id of arr) if (Math.hypot(nodes[id][0] - x, nodes[id][1] - y) < tol) return id;
+    }
+    const id = nodes.length; nodes.push([x, y]); adj.push([]);
+    const k = gx + "," + gy; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(id);
+    return id;
+  };
+  segs.forEach((s, i) => {
+    const ts = [...new Set(cuts[i])].sort((p, q) => p - q);
+    let prev = -1;
+    for (const t of ts) {
+      const id = nodeAt(s[0] + (s[2]-s[0])*t, s[1] + (s[3]-s[1])*t);
+      if (prev >= 0 && prev !== id) {
+        const k = prev < id ? prev + "_" + id : id + "_" + prev;
+        if (!seen.has(k)) { seen.add(k); adj[prev].push(id); adj[id].push(prev); }
+      }
+      prev = id;
+    }
+  });
+  return { nodes, adj };
+}
+
+function dijkstra(g, from, to, ok, used){
+  const N = g.nodes.length, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+  const heap = [[0, from]]; dist[from] = 0;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2*i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length) {
+    const [d, u] = pop();
+    if (d > dist[u]) continue;
+    if (u === to) break;
+    for (const v of g.adj[u]) {
+      if (!ok[v]) continue;
+      const k = u < v ? u + "_" + v : v + "_" + u;
+      const w = Math.hypot(g.nodes[u][0] - g.nodes[v][0], g.nodes[u][1] - g.nodes[v][1]) * (used.has(k) ? 8 : 1);
+      if (d + w < dist[v]) { dist[v] = d + w; prev[v] = u; push([d + w, v]); }
+    }
+  }
+  if (!isFinite(dist[to])) return null;
+  const path = []; for (let u = to; u >= 0; u = prev[u]) { path.push(u); if (u === from) break; }
+  return path.reverse();
+}
+
+function loopThrough(g, targetsXY, ok){
+  const comp = new Int32Array(g.nodes.length).fill(-1); let best = -1, bestSize = 0, cid = 0;
+  for (let s = 0; s < g.nodes.length; s++) {
+    if (!ok[s] || comp[s] >= 0) continue;
+    let size = 0; const st = [s]; comp[s] = cid;
+    while (st.length) { const u = st.pop(); size++; for (const v of g.adj[u]) if (ok[v] && comp[v] < 0) { comp[v] = cid; st.push(v); } }
+    if (size > bestSize) { bestSize = size; best = cid; }
+    cid++;
+  }
+  if (best < 0) return null;
+  const okc = ok.map((o, i) => o && comp[i] === best);
+  const nearest = p => { let bi = -1, bd = Infinity; g.nodes.forEach((q, i) => { if (!okc[i] || g.adj[i].length < 2) return; const d = (q[0]-p[0])**2 + (q[1]-p[1])**2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const T = []; targetsXY.forEach(p => { const id = nearest(p); if (id >= 0 && id !== T[T.length - 1]) T.push(id); });
+  if (T.length > 1 && T[0] === T[T.length - 1]) T.pop();
+  if (T.length < 3) return null;
+  const used = new Set(), seq = [T[0]];
+  for (let i = 0; i < T.length; i++) {
+    const p = dijkstra(g, T[i], T[(i + 1) % T.length], okc, used);
+    if (!p) return null;
+    for (let k = 1; k < p.length; k++) { const a = p[k-1], b = p[k]; used.add(a < b ? a + "_" + b : b + "_" + a); seq.push(b); }
+  }
+  let cyc = seq.slice(0, -1), st = [];
+  for (const id of cyc) { if (st.length >= 2 && st[st.length - 2] === id) st.pop(); else if (st[st.length - 1] !== id) st.push(id); }
+  cyc = st;
+  for (let guard = 0; guard < 500 && cyc.length > 3; guard++) {
+    if (cyc[cyc.length - 1] === cyc[0]) { cyc.pop(); continue; }
+    if (cyc[cyc.length - 1] === cyc[1]) { cyc.shift(); cyc.pop(); continue; }
+    break;
+  }
+  if (cyc.length < 4) return null;
+  const pts = cyc.map(i => g.nodes[i].slice()); pts.push(pts[0].slice());
+  return pts;
+}
+
+function roundCorners(P, r){
+  const n = P.length - 1, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 1 + n) % n], c = P[i], b = P[(i + 1) % n];
+    const l1 = Math.hypot(a[0]-c[0], a[1]-c[1]), l2 = Math.hypot(b[0]-c[0], b[1]-c[1]);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const cos = ((a[0]-c[0])*(b[0]-c[0]) + (a[1]-c[1])*(b[1]-c[1])) / (l1 * l2);
+    if (cos < -0.985) { out.push(c.slice()); continue; }
+    const d = Math.min(r, l1 * 0.45, l2 * 0.45);
+    const p0 = [c[0] + (a[0]-c[0]) * d / l1, c[1] + (a[1]-c[1]) * d / l1];
+    const p2 = [c[0] + (b[0]-c[0]) * d / l2, c[1] + (b[1]-c[1]) * d / l2];
+    for (let k = 0; k <= 6; k++) { const t = k / 6, u = 1 - t; out.push([u*u*p0[0] + 2*u*t*c[0] + t*t*p2[0], u*u*p0[1] + 2*u*t*c[1] + t*t*p2[1]]); }
+  }
+  out.push(out[0].slice());
+  return out;
+}
+
+// ---------- map ----------
+const VIEW = START_VIEW;
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/liberty",
+  center: VIEW.center, zoom: VIEW.zoom, pitch: VIEW.pitch, bearing: VIEW.bearing,
+  maxPitch: 75, antialias: true, attributionControl: { compact: true }
+});
+
+let vecSrc = null;
+const BLD = [];
+const TOWER = ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10], 0, "#efe7da", 18, "#e2d5c1", 40, "#d3d9e0", 90, "#9dbad6", 170, "#6893bf", 280, "#41709f"];
+const BLD_H = ["max", BLD_MIN, ["*", BLD_SCALE, ["coalesce", ["get", "render_height"], 0]]];
+const BLD_B = ["*", BLD_SCALE, ["coalesce", ["get", "render_min_height"], 0]];
+const bldHeight = pr => Math.max(BLD_MIN, BLD_SCALE * (+pr.render_height || 0));
+function styleCity(){
+  const style = map.getStyle(), layers = style.layers;
+  vecSrc = Object.keys(style.sources).find(k => style.sources[k].type === "vector");
+  let hasExtrusion = false;
+  layers.forEach(l => {
+    const id = l.id.toLowerCase();
+    if (l.type === "fill-extrusion") {
+      hasExtrusion = true; BLD.push(l.id);
+      map.setPaintProperty(l.id, "fill-extrusion-color", TOWER);
+      map.setPaintProperty(l.id, "fill-extrusion-height", BLD_H);
+      map.setPaintProperty(l.id, "fill-extrusion-base", BLD_B);
+      map.setPaintProperty(l.id, "fill-extrusion-opacity", 1);
+      try { map.setPaintProperty(l.id, "fill-extrusion-vertical-gradient", true); } catch (e) {}
+      map.setLayerZoomRange(l.id, 13, 24);
+    } else if (l.type === "background") {
+      map.setPaintProperty(l.id, "background-color", "#ebe6dc");
+    } else if (l.type === "fill") {
+      if (/park|grass|garden|meadow|pitch|golf|recreation|village_green|cemetery/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#8fd36f"); map.setPaintProperty(l.id, "fill-opacity", 1); }
+      else if (/wood|forest|scrub|landcover/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#7cc35e"); map.setPaintProperty(l.id, "fill-opacity", 1); }
+      else if (/water/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#5fb7ea"); }
+      else if (/landuse/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#e4ded2"); }
+    }
+  });
+  if (!hasExtrusion && vecSrc) {
+    map.addLayer({ id: "bld3d", type: "fill-extrusion", source: vecSrc, "source-layer": "building", minzoom: 13,
+      paint: { "fill-extrusion-color": TOWER,
+               "fill-extrusion-height": BLD_H, "fill-extrusion-base": BLD_B,
+               "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true } });
+    BLD.push("bld3d");
+  }
+  try { map.setLight({ anchor: "map", color: "#fff3df", intensity: 0.42, position: [1.3, 215, 38] }); } catch (e) {}
+  try { map.setSky({ "sky-color": "#6fb3f2", "horizon-color": "#f4e6cf", "sky-horizon-blend": 0.55, "horizon-fog-blend": 0.6, "fog-color": "#e6ecf3", "fog-ground-blend": 0.75 }); } catch (e) {}
+}
+const waitIdle = () => new Promise(res => { let done = false; const go = () => { if (!done) { done = true; res(); } }; map.once("idle", go); map.triggerRepaint(); setTimeout(go, 7000); });
+
+const ROAD = new Set(["primary", "secondary", "tertiary", "minor"]);
+function streetLoop(startLL){
+  if (!vecSrc) return null;
+  const feats = map.querySourceFeatures(vecSrc, { sourceLayer: "transportation" });
+  const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight;
+  const top = H * 0.1;
+  const inStrict = s => s.x > -W * .3 && s.x < W * 1.3 && s.y > top && s.y < H * 1.3;
+  const inLoose = s => s.x > -W * .5 && s.x < W * 1.5 && s.y > 0 && s.y < H * 1.5;
+  const o = map.getCenter().toArray(), segs = [], seen = new Set();
+  feats.forEach(f => {
+    const p = f.properties || {};
+    if (!ROAD.has(p.class) || p.brunnel === "tunnel" || p.ramp == 1) return;
+    const gm = f.geometry, lines = gm.type === "LineString" ? [gm.coordinates] : gm.type === "MultiLineString" ? gm.coordinates : [];
+    lines.forEach(line => { for (let i = 1; i < line.length; i++) {
+      const a = line[i-1], b = line[i];
+      if (!inLoose(map.project(a)) && !inLoose(map.project(b))) continue;
+      const A = toXY(a, o), B = toXY(b, o);
+      if (Math.hypot(A[0]-B[0], A[1]-B[1]) < 0.5) continue;
+      const k = [A, B].map(q => Math.round(q[0]) + "," + Math.round(q[1])).sort().join("|");
+      if (seen.has(k)) continue; seen.add(k);
+      segs.push([A[0], A[1], B[0], B[1]]);
+    }});
+  });
+  if (segs.length < 20) return null;
+  const g = buildGraph(segs, 3);
+  const ok = g.nodes.map(q => inStrict(map.project(toLL(q, o))));
+  const cx = W / 2, cy = H * 0.58, rx = W * 0.74, ry = H * 0.6;
+  const targets = [toXY(startLL || map.unproject([W / 2, H * 0.84]).toArray(), o)];
+  for (let i = 1; i < 14; i++) {
+    const a = Math.PI / 2 + i * Math.PI * 2 / 14, r = i % 2 ? 0.32 : 1;
+    targets.push(toXY(map.unproject([cx + Math.cos(a) * rx * r, Math.max(top + 4, cy + Math.sin(a) * ry * r)]).toArray(), o));
+  }
+  const loop = loopThrough(g, targets, ok);
+  if (!loop) return null;
+  const pts = roundCorners(loop, 16).map(q => toLL(q, o));
+  return pathLen(pts) > 1200 ? pts : null;
+}
+
+// ---------- buildings index ----------
+const O = START_VIEW.center;
+let BIDX = null;
+function outerRings(g){ return g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map(p => p[0]) : []; }
+function buildBldIndex(){
+  if (!vecSrc) return;
+  let feats; try { feats = map.querySourceFeatures(vecSrc, { sourceLayer: "building" }); } catch (e) { return; }
+  const CELL = 60, list = [], grid = new Map(); let maxH = 0;
+  feats.forEach(f => {
+    const pr = f.properties || {}; if (pr.hide_3d) return;
+    const h = bldHeight(pr);
+    outerRings(f.geometry).forEach(ring => {
+      if (!ring || ring.length < 4) return;
+      const r = ring.map(c => toXY(c, O));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      r.forEach(q => { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
+      if (x1 - x0 > 3000 || y1 - y0 > 3000) return;
+      const id = list.length; list.push({ r, h, x0, y0, x1, y1 }); if (h > maxH) maxH = h;
+      for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++)
+        for (let gy = Math.floor(y0 / CELL); gy <= Math.floor(y1 / CELL); gy++) {
+          const k = gx + "," + gy; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(id);
+        }
+    });
+  });
+  BIDX = { list, grid, CELL, maxH, stamp: new Uint32Array(list.length), tick: 1 };
+}
+let bidxT = 0;
+const scheduleBldIndex = () => { if (!bidxT) bidxT = setTimeout(() => { bidxT = 0; buildBldIndex(); }, 700); };
+function inRing(x, y, ring){
+  let ins = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0]-a[0]) * (y-a[1]) / (b[1]-a[1]) + a[0]) ins = !ins;
+  }
+  return ins;
+}
+function inBuilding(ll, pad){
+  if (!BIDX) return false;
+  const q = toXY(ll, O), pts = [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]];
+  const arr = BIDX.grid.get(Math.floor(q[0] / BIDX.CELL) + "," + Math.floor(q[1] / BIDX.CELL)); if (!arr) return false;
+  for (const id of arr) { const b = BIDX.list[id];
+    for (const d of pts) { const x = q[0] + d[0], y = q[1] + d[1];
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && inRing(x, y, b.r)) return true; } }
+  return false;
+}
+
+// ---------- scenery ----------
+const CAR_COLORS = ["#c81e32", "#1b4f9c", "#f2f2f0", "#22252b", "#9aa3ad", "#e6a92a", "#2e7d4f", "#5b3a8a", "#dcdcdc", "#3a7bd5", "#6d1f24", "#2b2f36"];
+const BUS_SIDE = -(BUS.wid / 2 + 4);
+const CAR_SIDE = 1.85 * CAR / 2 + 3.6;
+const TREE_SIDE = 12.5;
+let rnd = 7;
+const rand = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+function offsetLL(p, brg, fwd, right){
+  const th = rad(brg), fx = Math.sin(th), fy = Math.cos(th);
+  return toLL([fx * fwd + fy * right, fy * fwd - fx * right], p);
+}
+function box(p, brg, len, wid){
+  const th = rad(brg), fx = Math.sin(th), fy = Math.cos(th), rx = fy, ry = -fx, o = p;
+  const c = (f, r) => toLL([fx * f + rx * r, fy * f + ry * r], o);
+  return [[c(len/2, wid/2), c(len/2, -wid/2), c(-len/2, -wid/2), c(-len/2, wid/2), c(len/2, wid/2)]];
+}
+function poly(p, r, n, rot){
+  const ring = []; for (let k = 0; k <= n; k++) { const a = rot + k * Math.PI * 2 / n; ring.push(toLL([Math.cos(a) * r, Math.sin(a) * r], p)); }
+  return [ring];
+}
+function besideAt(m, side){
+  const p = pointAt(m), b = geoBearing(pointAt(m - 3), pointAt(m + 3)), th = rad(b + 90);
+  return { p: toLL([Math.sin(th) * side, Math.cos(th) * side], p), brg: b };
+}
+const feat = (ring, c, b, h) => ({ type: "Feature", properties: { c, b, h }, geometry: { type: "Polygon", coordinates: ring } });
+const straightAt = (m, span) => Math.abs(((geoBearing(pointAt(m - span - 2), pointAt(m - span)) - geoBearing(pointAt(m + span), pointAt(m + span + 2)) + 540) % 360) - 180) < 10;
+
+function carFeats(p, brg, color){
+  const k = CAR, at = f => offsetLL(p, brg, f, 0);
+  return [feat(box(at(1.4 * k), brg, 0.68 * k, 1.92 * k), "#141414", 0, 0.6 * k),
+          feat(box(at(-1.4 * k), brg, 0.68 * k, 1.92 * k), "#141414", 0, 0.6 * k),
+          feat(box(p, brg, 4.5 * k, 1.85 * k), color, 0.28 * k, 0.98 * k),
+          feat(box(at(-0.2 * k), brg, 2.5 * k, 1.68 * k), "#1f2833", 0.98 * k, 1.42 * k),
+          feat(box(at(-0.2 * k), brg, 2.3 * k, 1.6 * k), color, 1.42 * k, 1.52 * k)];
+}
+function busFeats(p, brg){
+  const L = BUS.len, W = BUS.wid, H = BUS.h, at = f => offsetLL(p, brg, f, 0);
+  return [feat(box(at(L * .33), brg, L * .085, W * 1.02), "#141414", 0, H * .17),
+          feat(box(at(-L * .3), brg, L * .085, W * 1.02), "#141414", 0, H * .17),
+          feat(box(p, brg, L, W), "#f3f5f7", H * .1, H * .4),
+          feat(box(p, brg, L * 1.003, W * 1.012), "#c8202f", H * .4, H * .48),
+          feat(box(p, brg, L * 1.003, W * 1.012), "#16202b", H * .48, H * .8),
+          feat(box(p, brg, L * 1.003, W * 1.012), "#1f5fae", H * .8, H * .85),
+          feat(box(p, brg, L, W), "#f3f5f7", H * .85, H * .95),
+          feat(box(at(-L * .1), brg, L * .32, W * .62), "#c9d0d8", H * .95, H),
+          feat(box(at(L * .497), brg, L * .014, W * .9), "#0b1118", H * .3, H * .84),
+          feat(box(at(L * .497), brg, L * .014, W * .66), "#ffb020", H * .86, H * .93)];
+}
+const TREE_TIERS = [[.27, .39, .55], [.36, .5, .84], [.47, .63, 1], [.6, .75, .97], [.72, .85, .8], [.83, .94, .55], [.92, 1, .28]];
+const LEAF = [["#264f24", "#2f5f2b", "#386f32", "#43803a", "#4f9243", "#5ca34d", "#6cb35a"],
+              ["#2a5131", "#336138", "#3d7242", "#48834c", "#559557", "#63a663", "#74b672"],
+              ["#33541f", "#3d6425", "#48752c", "#548734", "#61993d", "#6faa48", "#80b958"]];
+function treeFeats(p, shadows){
+  const H = TREE_H[0] + rand() * (TREE_H[1] - TREE_H[0]), R = H * (0.18 + rand() * 0.045);
+  const pal = LEAF[Math.floor(rand() * LEAF.length)], rot = rand() * Math.PI;
+  const out = [feat(poly(p, Math.max(.5, R * .1), 8, rot), "#56392a", 0, H * .42)];
+  TREE_TIERS.forEach((t, k) => {
+    const c = toLL([(rand() - .5) * R * .2, (rand() - .5) * R * .2], p);
+    out.push(feat(poly(c, R * t[2] * (0.94 + rand() * .12), 11, rot + k * .37), pal[k], H * t[0], H * t[1]));
+  });
+  shadows.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: poly(toLL([R * .45, R * .35], p), R * .95, 14, 0) } });
+  return out;
+}
+const BUSES = [];
+let BUS_OBS = [];
+function buildScenery(){
+  rnd = 7;
+  buildBldIndex();
+  const props = [], shadows = [];
+  for (let m = 25; m < LEN - 20; m += 34 + rand() * 40) {
+    if (!straightAt(m, 16)) continue;
+    const s = besideAt(m, CAR_SIDE), color = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)], flip = rand() < .15;
+    if (inBuilding(s.p, 3)) continue;
+    props.push(...carFeats(s.p, s.brg + (flip ? 180 : 0), color));
+  }
+  for (let m = 12; m < LEN; m += 26) {
+    if (!straightAt(m, 9)) continue;
+    for (const side of [-TREE_SIDE, TREE_SIDE]) {
+      if (rand() < .2) continue;
+      const s = besideAt(m + rand() * 8, side);
+      if (inBuilding(s.p, 1.5)) continue;
+      props.push(...treeFeats(s.p, shadows));
+    }
+  }
+  const data = { type: "FeatureCollection", features: props };
+  const paint = { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true };
+  const shade = { type: "FeatureCollection", features: shadows };
+  if (map.getSource("props")) { map.getSource("props").setData(data); map.getSource("tree-shadows").setData(shade); }
+  else {
+    map.addSource("tree-shadows", { type: "geojson", data: shade });
+    map.addLayer({ id: "tree-shadows", type: "fill", source: "tree-shadows", paint: { "fill-color": "#1d2a16", "fill-opacity": 0.22 } }, "route-glow");
+    map.addSource("props", { type: "geojson", data });
+    map.addLayer({ id: "props", type: "fill-extrusion", source: "props", paint });
+    map.addSource("buses", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "buses", type: "fill-extrusion", source: "buses", paint });
+  }
+  BUSES.length = 0;
+  for (let k = 0; k < 3; k++) BUSES.push({ m: LEN * (0.2 + k * 0.31), mph: 15 + k * 2 });
+}
+function busGap(m){
+  const s = besideAt(m, BUS_SIDE), c = toXY(s.p, O), th = rad(s.brg), fx = Math.sin(th), fy = Math.cos(th);
+  let best = Infinity;
+  VANS.forEach(r => { if (!r.gxy) return;
+    const dx = r.gxy[0] - c[0], dy = r.gxy[1] - c[1];
+    const f = Math.abs(dx * fx + dy * fy) - BUS.len / 2, sd = Math.abs(dx * fy - dy * fx) - BUS.wid / 2;
+    best = Math.min(best, Math.hypot(Math.max(0, f), Math.max(0, sd)));
+  });
+  return best;
+}
+const BUS_CLEAR = 9;
+function moveBuses(dt){
+  if (!BUSES.length || !map.getSource("buses")) return;
+  const fs = [], obs = [];
+  BUSES.forEach(b => {
+    const next = b.m - b.mph * MI / 3600 * dt * SIM;
+    if (busGap(next) >= BUS_CLEAR) b.m = next;
+    else if (busGap(b.m) < BUS_CLEAR) return;
+    const s = besideAt(b.m, BUS_SIDE), brg = s.brg + 180;
+    fs.push(...busFeats(s.p, brg));
+    obs.push({ r: box(s.p, brg, BUS.len, BUS.wid)[0].map(c => toXY(c, O)), h: BUS.h * .95 });
+  });
+  BUS_OBS = obs;
+  map.getSource("buses").setData({ type: "FeatureCollection", features: fs });
+}
+
+// ---------- depth / line of sight ----------
+function cameraPos(){
+  const c = map.getCenter(), z = map.getZoom(), pitch = rad(map.getPitch()), brg = rad(map.getBearing());
+  const tr = map.transform || {}, H = map.getContainer().clientHeight;
+  const fov = typeof tr._fov === "number" ? tr._fov : 0.6435011087932844;
+  const ctc = (typeof tr.cameraToCenterDistance === "number" && tr.cameraToCenterDistance > 0) ? tr.cameraToCenterDistance : 0.5 / Math.tan(fov / 2) * H;
+  const ppm = ppmAt([c.lng, c.lat]) || 512 * Math.pow(2, z) / (40075016.686 * Math.cos(rad(c.lat)));
+  const d = ctc / ppm, q = toXY([c.lng, c.lat], O), back = Math.sin(pitch) * d;
+  return { x: q[0] - Math.sin(brg) * back, y: q[1] - Math.cos(brg) * back, z: Math.max(1, Math.cos(pitch) * d) };
+}
+function lastExit(cx, cy, px, py, ring){
+  let tmax = -1, ins = false;
+  const dx = px - cx, dy = py - cy;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > py) !== (b[1] > py) && px < (b[0]-a[0]) * (py-a[1]) / (b[1]-a[1]) + a[0]) ins = !ins;
+    const ex = b[0]-a[0], ey = b[1]-a[1], den = dx*ey - dy*ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((a[0]-cx)*ey - (a[1]-cy)*ex) / den, u = ((a[0]-cx)*dy - (a[1]-cy)*dx) / den;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1 && t > tmax) tmax = t;
+  }
+  return ins ? 1 : tmax;
+}
+function hiddenHeight(px, py, cam){
+  let best = 0;
+  const cz = cam.z;
+  const test = (ring, h) => {
+    const t1 = lastExit(cam.x, cam.y, px, py, ring);
+    if (t1 <= 0) return;
+    const hz = t1 >= 1 ? h : (h - cz * (1 - t1)) / t1;
+    if (hz > best) best = hz;
+  };
+  BUS_OBS.forEach(o => test(o.r, o.h));
+  if (!BIDX || !BIDX.list.length) return best;
+  const t0 = cz > BIDX.maxH ? 1 - BIDX.maxH / cz : 0;
+  const L = Math.hypot(px - cam.x, py - cam.y), CELL = BIDX.CELL;
+  const n = Math.ceil(L * (1 - t0) / (CELL * 0.5)) + 1, tick = ++BIDX.tick;
+  if (tick > 4e9) { BIDX.stamp.fill(0); BIDX.tick = 1; }
+  for (let k = 0; k <= n; k++) {
+    const t = t0 + (1 - t0) * k / n, x = cam.x + (px - cam.x) * t, y = cam.y + (py - cam.y) * t;
+    const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const arr = BIDX.grid.get((gx + ox) + "," + (gy + oy)); if (!arr) continue;
+      for (const id of arr) {
+        if (BIDX.stamp[id] === tick) continue; BIDX.stamp[id] = tick;
+        const b = BIDX.list[id];
+        if (b.h <= best) continue;
+        test(b.r, b.h);
+      }
+    }
+  }
+  return best;
+}
+function ppmAt(p){
+  const th = rad(map.getBearing() + 90), q = toLL([Math.sin(th) * 10, Math.cos(th) * 10], p);
+  const A = map.project(p), B = map.project(q); return Math.hypot(B.x - A.x, B.y - A.y) / 10;
+}
+
+// ---------- route ----------
+function routeLayers(){
+  const data = { type: "Feature", geometry: { type: "LineString", coordinates: COURSE } };
+  if (map.getSource("route")) { map.getSource("route").setData(data); return; }
+  map.addSource("route", { type: "geojson", data });
+  const L = (id, paint, layout) => map.addLayer({ id, type: "line", source: "route", layout: Object.assign({ "line-join": "round", "line-cap": "round" }, layout || {}), paint }, BLD[0]);
+  L("route-glow", { "line-color": "#fbbf24", "line-width": 24, "line-opacity": 0.28, "line-blur": 7 });
+  L("route-casing", { "line-color": "#0b0d12", "line-width": 12 });
+  L("route-core", { "line-color": "#fbbf24", "line-width": 7 });
+  L("route-dash", { "line-color": "#fff7d6", "line-width": 1.4, "line-dasharray": [2, 3] }, { "line-cap": "butt" });
+}
+async function buildRoute(){
+  map.jumpTo({ ...VIEW, zoom: COURSE_ZOOM });
+  await waitIdle();
+  let pts = null;
+  try { pts = streetLoop(VIEW.center); } catch (e) { console.warn("Street loop failed", e); }
+  if (!pts) pts = [[-95.3695, 29.7600], [-95.3627, 29.7622], [-95.3565, 29.7575], [-95.3600, 29.7530], [-95.3622, 29.7509], [-95.3695, 29.7600]];
+  if (hav(pts[0], pts[pts.length - 1]) > 1) pts.push(pts[0].slice());
+  setCourse(pts);
+  routeLayers();
+  buildScenery();
+}
+
+// ---------- 3D vehicle ----------
+const T_LEN = 5.9 * TRUCK, T_H = 2.55 * TRUCK, GOLD = "#fbbf24", WHITE = "#f8fafc";
+const TRUCK_PARTS = [
+  [1.85, -0.88, .74, .3, 0, .74, "#0b0c0f"], [1.85, 0.88, .74, .3, 0, .74, "#0b0c0f"],
+  [-1.75, -0.88, .74, .3, 0, .74, "#0b0c0f"], [-1.75, 0.88, .74, .3, 0, .74, "#0b0c0f"],
+  [1.85, -1.04, .44, .04, .17, .57, "#cbd5e1"], [1.85, 1.04, .44, .04, .17, .57, "#cbd5e1"],
+  [-1.75, -1.04, .44, .04, .17, .57, "#cbd5e1"], [-1.75, 1.04, .44, .04, .17, .57, "#cbd5e1"],
+  [-0.45, 0, 4.6, 1.98, .36, 2.55, WHITE],
+  [-0.45, 0, 4.62, 2.0, 1.05, 1.42, GOLD],
+  [-0.45, 0, 4.63, 2.01, 1.42, 1.5, "#111111"],
+  [-0.45, 0, 4.63, 2.01, .98, 1.05, "#111111"],
+  [2.1, 0, .5, 1.94, .36, 1.2, WHITE],
+  [2.1, 0, .52, 1.9, 1.2, 1.98, "#0f172a"],
+  [2.0, 0, .32, 1.94, 1.98, 2.42, WHITE],
+  [2.62, 0, .55, 1.86, .36, 1.05, WHITE],
+  [2.9, 0, .05, 1.1, .42, .92, "#111111"],
+  [2.91, -0.72, .05, .3, .78, .95, "#fff7c2"], [2.91, 0.72, .05, .3, .78, .95, "#fff7c2"],
+  [-2.76, 0, .03, .05, .4, 2.5, "#94a3b8"],
+  [-2.77, -0.86, .05, .18, .9, 1.7, "#ef4444"], [-2.77, 0.86, .05, .18, .9, 1.7, "#ef4444"],
+  [0.4, 0, .5, 1.2, 2.55, 2.63, GOLD]
+];
+
+// ---------- fleet ----------
+const VAN_COUNT = 10, VANS = [];
+let rseed = 11; const rnd2 = () => { rseed = (rseed * 16807) % 2147483647; return rseed / 2147483647; };
+const pick = a => a[Math.floor(rnd2() * a.length)];
+const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+let delivered = 37, milesToday = 412, sel = 6;
+function makeVans(){
+  for (let i = 0; i < VAN_COUNT; i++) {
+    const v = { id: i, unit: String(i + 1).padStart(2, "0"), driver: DRIVERS[i], m: LEN * i / VAN_COUNT + 20,
+      mph: 0, cruise: 25 + (i % 4) * 1.5, wait: 0, status: "En route", pos: null, brg: 0, gxy: null };
+    nextStopFor(v, true);
+    VANS.push(v);
+    const el = document.createElement("div"); el.className = "vtagbox";
+    const tg = document.createElement("div"); tg.className = "vtag"; tg.innerHTML = `<i>${v.unit}</i>${v.driver.split(" ")[0]}`; el.appendChild(tg); v.tagIn = tg; v.tagShown = true; v.tagOff = null;
+    el.addEventListener("click", e => { e.stopPropagation(); focusVan(i); });
+    v.tag = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(pointAt(v.m)).addTo(map);
+  }
+}
+function nextStopFor(v, first){
+  v.legStart = v.m;
+  v.stopM = v.m + (first ? 250 + rnd2() * 650 : 450 + rnd2() * 900);
+  v.cargo = pick(CARGO); v.dest = pick(DESTS); v.status = "En route";
+}
+const gapAhead = v => { let g = Infinity; VANS.forEach(o => { if (o === v) return; const d = (((o.m - v.m) % LEN) + LEN) % LEN; if (d < g) { g = d; v.ahead = o; } }); return g; };
+
+function vanFeats(v){
+  const k = TRUCK, fs = TRUCK_PARTS.map(([f, r, l, w, b, h, c]) => feat(box(offsetLL(v.pos, v.brg, f * k, r * k), v.brg, l * k, w * k), c, b * k, h * k));
+  fs.forEach(f => f.properties.vid = v.id);
+  return fs;
+}
+function drawVans(){
+  const fs = [], sh = [];
+  VANS.forEach(v => {
+    const rear = pointAt(v.m - T_LEN * 0.33), front = pointAt(v.m + T_LEN * 0.33);
+    v.pos = [(rear[0] + front[0]) / 2, (rear[1] + front[1]) / 2];
+    v.brg = geoBearing(rear, front); v.gxy = toXY(v.pos, O);
+    fs.push(...vanFeats(v));
+    sh.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: box(offsetLL(v.pos, v.brg, -0.3, 0.6), v.brg, T_LEN * 1.04, 2.2 * TRUCK) } });
+  });
+  const data = { type: "FeatureCollection", features: fs }, sdata = { type: "FeatureCollection", features: sh };
+  if (!map.getSource("vans")) {
+    map.addSource("van-shadows", { type: "geojson", data: sdata });
+    map.addLayer({ id: "van-shadows", type: "fill", source: "van-shadows", paint: { "fill-color": "#000", "fill-opacity": 0.35 } }, BLD[0]);
+    map.addSource("vans", { type: "geojson", data });
+    map.addLayer({ id: "vans", type: "fill-extrusion", source: "vans", paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 1 } });
+    map.on("click", "vans", e => { const f = e.features && e.features[0]; if (f && f.properties.vid != null) focusVan(+f.properties.vid); });
+  } else { map.getSource("vans").setData(data); map.getSource("van-shadows").setData(sdata); }
+}
+
+// ---------- roster, card, feed ----------
+function buildRoster(){
+  $("roster").innerHTML = VANS.map(v => `<button type="button" class="rrow" data-i="${v.id}"><span class="u">${v.unit}</span><span class="nm">${v.driver}<small id="rs${v.id}">${v.cargo}</small></span><span class="rt" id="re${v.id}">--<small>min</small></span></button>`).join("");
+  $("roster").addEventListener("click", e => { const b = e.target.closest(".rrow"); if (b) focusVan(+b.dataset.i); });
+}
+function feed(msg){
+  const li = document.createElement("li"); li.innerHTML = `<time>${clock(new Date())}</time><span>${msg}</span>`;
+  const f = $("feed"); f.prepend(li); while (f.children.length > 6) f.lastChild.remove();
+}
+const etaMin = v => v.wait > 0 ? 0 : Math.max(1, Math.round(Math.max(0, v.stopM - v.m) / (v.cruise * 0.7 * MI / 3600) / 60));
+function select(i){
+  sel = i; const v = VANS[i];
+  $("sAv").textContent = v.unit; $("sName").textContent = v.driver; $("sVeh").textContent = "Fleet Sprinter · Unit " + v.unit;
+  $("sText").href = "sms:+16013077799?body=" + encodeURIComponent("Unit " + v.unit + " (" + v.driver + "): ");
+  document.querySelectorAll(".rrow").forEach(r => r.classList.toggle("sel", +r.dataset.i === i));
+  VANS.forEach(o => o.tagIn.classList.toggle("sel", o.id === i));
+  updateCard();
+}
+function updateCard(){
+  const v = VANS[sel], rem = Math.max(0, v.stopM - v.m), leg = Math.max(1, v.stopM - v.legStart);
+  $("sCargo").textContent = v.cargo; $("sDest").textContent = v.dest;
+  $("sEta").textContent = v.wait > 0 ? "Now" : etaMin(v) + "m";
+  $("sDist").textContent = (rem / MI).toFixed(2); $("sMph").textContent = Math.round(v.mph);
+  $("sBar").style.width = (v.wait > 0 ? 100 : Math.min(100, (1 - rem / leg) * 100)).toFixed(1) + "%";
+  const st = $("sSt"); st.className = "st" + (v.status === "Arriving" ? " arr" : v.status === "Delivering" ? " dlv" : "");
+  $("sStTxt").textContent = v.status;
+}
+
+// ---------- camera ----------
+let camMode = "overview", camVid = 0, tourT = 0, holdUntil = 0, cam = null, orbit = START_VIEW.bearing, zoomBias = 0, camPitch = CAM_PITCH, OV = null;
+function computeOverview(){
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  COURSE.forEach(p => { const q = toXY(p, O); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+  const box_ = map.getContainer(), W = box_.clientWidth, H = box_.clientHeight;
+  const span = Math.hypot(x1 - x0, y1 - y0) || 1000, c = toLL([(x0 + x1) / 2, (y0 + y1) / 2], O);
+  const ppm = Math.min(W, H) * 1.05 / span;
+  const z = Math.log2(ppm * 40075016.686 * Math.cos(rad(c[1])) / 512);
+  OV = { xy: [(x0 + x1) / 2, (y0 + y1) / 2], z: Math.max(14.3, Math.min(16.6, z)) };
+}
+function setMode(m, vid){
+  camMode = m; if (vid != null) camVid = vid; tourT = 0; holdUntil = 0; zoomBias = 0;
+  $("bOver").classList.toggle("on", m === "overview"); $("bTour").classList.toggle("on", m === "tour");
+  $("mode").textContent = m === "overview" ? "Overview" : m === "tour" ? "Tour · Unit " + VANS[camVid].unit : "Following Unit " + VANS[camVid].unit;
+}
+function focusVan(i){ select(i); setMode("follow", i); }
+function updateCamera(dt){
+  if (performance.now() < holdUntil || !OV) { cam = null; return; }
+  if (!cam) { const c = map.getCenter(); cam = { xy: toXY([c.lng, c.lat], O), z: map.getZoom(), p: map.getPitch(), b: map.getBearing() }; }
+  let tx, tz, tb, tp = camPitch, ease = 1.1;
+  if (camMode === "overview") {
+    orbit += dt * 2.2; tb = orbit; tx = OV.xy; tz = OV.z + zoomBias; tp = Math.min(camPitch, 52);
+  } else {
+    if (camMode === "tour") {
+      tourT += dt;
+      if (tourT > 11) { tourT = 0; camVid = (camVid + 1) % VAN_COUNT; select(camVid); $("mode").textContent = "Tour · Unit " + VANS[camVid].unit; }
+    }
+    const v = VANS[camVid];
+    tb = geoBearing(pointAt(v.m - 10), pointAt(v.m + 35)); tz = FOLLOW_ZOOM + zoomBias;
+    const H = map.getContainer().clientHeight;
+    const ppm = 512 * Math.pow(2, cam.z) / (40075016.686 * Math.cos(rad(v.pos[1])));
+    const lead = (H * 0.15) / ppm / Math.max(0.3, Math.cos(rad(cam.p))), th = rad(cam.b);
+    tx = [v.gxy[0] + Math.sin(th) * lead, v.gxy[1] + Math.cos(th) * lead];
+    const far = Math.hypot(tx[0] - cam.xy[0], tx[1] - cam.xy[1]);
+    ease = far > 300 ? 1.0 : 0.45;
+  }
+  const k = 1 - Math.exp(-dt / ease);
+  cam.xy = [cam.xy[0] + (tx[0] - cam.xy[0]) * k, cam.xy[1] + (tx[1] - cam.xy[1]) * k];
+  cam.z += (tz - cam.z) * (1 - Math.exp(-dt / 1.3));
+  cam.p += (tp - cam.p) * (1 - Math.exp(-dt / 1.0));
+  cam.b += angDiff(tb, cam.b) * (1 - Math.exp(-dt / 1.6));
+  map.jumpTo({ center: toLL(cam.xy, O), zoom: cam.z, pitch: cam.p, bearing: cam.b });
+}
+["dragstart", "wheel", "touchstart", "rotatestart", "pitchstart"].forEach(ev => map.on(ev, e => {
+  if (e && e.originalEvent) { holdUntil = performance.now() + 9000; cam = null; }
+}));
+
+// ---------- animation loop ----------
+const angDiff = (to, from) => ((to - from + 540) % 360) - 180;
+let last = performance.now(), uiT = 0, ready = false;
+function frame(now){
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  VANS.forEach(v => {
+    const turn = Math.abs(angDiff(geoBearing(pointAt(v.m + 20), pointAt(v.m + 34)), geoBearing(pointAt(v.m - 4), pointAt(v.m + 6))));
+    const toStop = v.stopM - v.m;
+    let target = v.cruise * Math.max(0.32, Math.min(1, 1 - turn / 120));
+    if (toStop < 80) target = Math.min(target, Math.max(5, toStop / 80 * v.cruise));
+    const g = gapAhead(v);
+    if (g < 45) target = 0; else if (g < 110) target = Math.min(target, v.ahead.mph);
+    if (v.wait > 0) {
+      v.wait -= dt; target = 0;
+      if (v.wait <= 0) { nextStopFor(v); feed(`Unit ${v.unit} · ${v.driver.split(" ")[0]} heading out with ${v.cargo.toLowerCase()}`); }
+    }
+    v.mph += (target - v.mph) * Math.min(1, dt * (target < v.mph ? 1.8 : 0.7));
+    if (v.mph < 0.05) v.mph = 0;
+    if (v.wait <= 0 && v.stopM - v.m < 1.5) {
+      v.wait = 5 + rnd2() * 3; v.mph = 0; v.status = "Delivering"; delivered++;
+      feed(`✅ Unit ${v.unit} delivered ${v.cargo.toLowerCase()} · ${v.dest}`);
+      if (v.id === sel) toast(`✅ ${v.driver} delivered ${v.cargo.toLowerCase()}`);
+    } else if (v.wait <= 0) v.status = toStop < 260 ? "Arriving" : "En route";
+    const step = v.mph * MI / 3600 * dt * SIM;
+    v.m += step; milesToday += step / MI;
+  });
+  drawVans();
+  moveBuses(dt);
+  updateCamera(dt);
+  const camP = cameraPos(), vfac = Math.max(0.45, Math.sin(rad(map.getPitch()))), box_ = map.getContainer(), W = box_.clientWidth, H = box_.clientHeight;
+  VANS.forEach(v => {
+    const s = map.project(v.pos), el = v.tagIn;
+    const on = s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60;
+    const ppm = ppmAt(v.pos) || 1;
+    const want = -(T_H * ppm * vfac) - 6;
+    v.tagOff = v.tagOff == null ? want : v.tagOff + (want - v.tagOff) * Math.min(1, dt * 8);
+    v.tag.setLngLat(v.pos).setOffset([0, Math.round(v.tagOff)]);
+    const hh = on ? hiddenHeight(v.gxy[0], v.gxy[1], camP) : Infinity;
+    if (v.tagShown && hh > T_H * 0.9) { v.hideN = (v.hideN || 0) + 1; if (v.hideN > 4) v.tagShown = false; }
+    else if (!v.tagShown && hh < T_H * 0.35) { v.showN = (v.showN || 0) + 1; if (v.showN > 4) v.tagShown = true; }
+    else { v.hideN = 0; v.showN = 0; }
+    const op = v.tagShown ? "1" : "0";
+    if (el.style.opacity !== op) { el.style.opacity = op; el.style.pointerEvents = v.tagShown ? "auto" : "none"; }
+    el.classList.toggle("stop", v.wait > 0);
+  });
+  uiT += dt;
+  if (uiT > .3) {
+    uiT = 0;
+    updateCard();
+    VANS.forEach(v => {
+      const e = $("re" + v.id), s = $("rs" + v.id);
+      if (e) e.innerHTML = v.wait > 0 ? `✓<small>delivering</small>` : `${etaMin(v)}<small>min</small>`;
+      if (s) s.textContent = v.cargo + " → " + v.dest;
+    });
+    $("kDel").textContent = delivered; $("kMi").textContent = Math.round(milesToday);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- start ----------
+map.on("load", async () => {
+  styleCity();
+  await buildRoute();
+  makeVans(); drawVans(); buildRoster(); computeOverview();
+  select(sel);
+  feed("SeeMyDriver Demo Fleet online · 10 units active");
+  map.jumpTo({ center: toLL(OV.xy, O), zoom: OV.z, pitch: 52, bearing: orbit });
+  $("loading").remove();
+  map.on("sourcedata", e => { if (e.sourceId === vecSrc && e.tile) scheduleBldIndex(); });
+  ready = true;
+  requestAnimationFrame(frame);
+});
+
+// ---------- controls ----------
+let toastT = 0;
+function toast(msg){ const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2800); }
+$("bOver").addEventListener("click", () => { if (ready) setMode("overview"); });
+$("bTour").addEventListener("click", () => { if (!ready) return; if (camMode === "tour") setMode("overview"); else { select(camVid); setMode("tour", sel); toast("Touring the fleet · tap any unit to stay on it"); } });
+$("b3d").addEventListener("click", () => { camPitch = camPitch > 5 ? 0 : CAM_PITCH; $("b3d").classList.toggle("on", camPitch > 5); });
+$("bIn").addEventListener("click", () => { zoomBias = Math.min(2, zoomBias + .5); });
+$("bOut").addEventListener("click", () => { zoomBias = Math.max(-2, zoomBias - .5); });
+}
+</script>
+</body>
+</html>

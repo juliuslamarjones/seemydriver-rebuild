@@ -11,7 +11,7 @@ const LS = window.SafeStorage || {
 };
 
 const MPS_TO_MPH = 2.23694;
-const ENGINE_VERSION = 'v76-stopfix';
+const ENGINE_VERSION = 'v78-lockon';
 const HEADING_UP = false;
 
 const MAPBOX_TOKEN = 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
@@ -228,9 +228,13 @@ const FOLLOW_CFG = {
     headingLookAhead: 15,
     headingRate: 160,     // deg/s
     offRouteDistance: 50,
-    offRouteCount: 4,
-    offRouteMinSec: 8,
-    offRouteMaxAcc: 25,
+    offRouteCount: 3,
+    offRouteMinSec: 5,
+    offRouteMaxAcc: 40,    // v78: 60 let wobbly fixes at stops build routes down side streets; the watchdog covers the rest
+    rerouteMinSpeed: 2.5,  // v78: m/s - only re-route while actually moving (never from GPS drift at a red light)
+    resumeTrustAcc: 50,    // v78: after coming back to the screen, the first fix this accurate is believed right away
+    stuckSec: 15,          // v77 watchdog: phone keeps sending fixes but none move the truck for this long...
+    stuckDist: 150,        // ...and the real spot is this far from the truck -> re-route from where the phone really is
     junkHoldMs: 15000,    // after a teleport-style fix, treat the area as a dead zone this long
     coastMinSpeed: 6.7,   // m/s (~15 mph): only keep rolling through silence if we were really driving
     silentSec: 3,         // no fixes at all for this long = the phone went quiet
@@ -251,6 +255,7 @@ function RouteFollower(onOffRoute) {
 RouteFollower.prototype.setRoute = function (coords, hint) {
     this.route = new RouteLine(coords);
     this.offPts = []; this.jumpCount = 0; this.pending = null;
+    this.routeSetAt = Date.now(); this.stillSince = 0;
     const h = hint || this.lastFix;
     if (h) {
         const p = this.route.project(h.lng, h.lat);
@@ -278,9 +283,22 @@ RouteFollower.prototype.pushFix = function (fix, now) {
     if (this.lastRaw) {
         const dt = Math.max(0.2, (now - this.lastRaw.time) / 1000);
         const d = distM(this.lastRaw.lng, this.lastRaw.lat, fix.lng, fix.lat);
-        if (d > 60 && d / dt > o.maxSpeed * 1.6) { this.junkUntil = now + o.junkHoldMs; return; }
+        if (d > 60 && d / dt > o.maxSpeed * 1.6) {
+            // v78: maybe the OLD point was the bad one (phones often start with a rough wifi/cell guess).
+            // Believe the jump if this fix is much more accurate, or if two new fixes in a row agree with each other.
+            const better = acc < (this.lastRaw.acc || 999) * 0.6;
+            const c = this.tpCand;
+            const agrees = c && distM(c.lng, c.lat, fix.lng, fix.lat) / Math.max(0.3, (now - c.time) / 1000) < o.maxSpeed * 1.3;
+            if (!better && !agrees) {
+                this.tpCand = { lng: fix.lng, lat: fix.lat, time: now };
+                this.junkUntil = now + o.junkHoldMs;
+                return;
+            }
+            this.junkUntil = 0; this.pending = null;  // the new spot is real: stop treating it as a dead zone
+        }
     }
-    this.lastRaw = { lng: fix.lng, lat: fix.lat, time: now };
+    this.tpCand = null;
+    this.lastRaw = { lng: fix.lng, lat: fix.lat, time: now, acc: acc };
     this.lastFix = { lat: fix.lat, lng: fix.lng, accuracy: acc, time: now };
     const R = this.route;
     if (!R) return;
@@ -294,6 +312,19 @@ RouteFollower.prototype.pushFix = function (fix, now) {
     }
     if (acc > o.junkAccuracy) return; // junk: keep rolling
     this.lastHeard = now; // the phone is still talking to us (this is NOT a dead zone)
+
+    // v77 LEAVE-FIX: if the phone is clearly away from where the truck is drawn, we are NOT parked anymore
+    // (Chrome often sends no speed at all, so the old "parked" flag could stick forever and freeze the truck)
+    const tp = R.toLngLat(R.pointAt(this.s));
+    const away = distM(tp[0], tp[1], fix.lng, fix.lat);
+    if (this.stillSince && away > 40 + acc) this.stillSince = 0;
+    // WATCHDOG: fixes keep coming but nothing has moved the truck for a while, and the phone is far away
+    // (left by a different street than the route, weak-accuracy fixes, etc). Re-route from the real spot.
+    const lastMoved = Math.max(this.lastGoodTime || 0, this.routeSetAt || 0);
+    if (acc <= 100 && away > o.stuckDist && (now - lastMoved) / 1000 > o.stuckSec && now >= this.junkUntil) {
+        this.routeSetAt = now; // don't fire again right away
+        if (typeof this.onOffRoute === 'function') this.onOffRoute({ lat: fix.lat, lng: fix.lng, accuracy: acc });
+    }
 
     const gap = this.lastGoodTime ? (now - this.lastGoodTime) / 1000 : 0;
     const reach = (now < this.junkUntil || gap > 6) ? Math.max(300, o.maxSpeed * gap + 250) : Math.max(300, (this.vEst || 15) * gap * 1.6 + 250);
@@ -323,6 +354,7 @@ RouteFollower.prototype.pushFix = function (fix, now) {
             const prev = this.offPts[this.offPts.length - 1];
             const ok = !prev || (distM(prev.lng, prev.lat, fix.lng, fix.lat) / Math.max(0.5, (now - prev.t) / 1000)) < o.maxSpeed * 1.2;
             if (ok) this.offPts.push({ lng: fix.lng, lat: fix.lat, t: now }); else this.offPts = [];
+            this.noteMove(fix, now);
             // the whole route (not just ahead): maybe the route loops back, then just jump along it (confirmed twice)
             const g = R.project(fix.lng, fix.lat);
             if (g.d < 20 && Math.abs(g.s - this.targetS) > 150) {
@@ -333,7 +365,10 @@ RouteFollower.prototype.pushFix = function (fix, now) {
                 return;
             }
             const span = this.offPts.length ? (now - this.offPts[0].t) / 1000 : 0;
-            if (this.offPts.length >= o.offRouteCount && span >= o.offRouteMinSec) {
+            const first = this.offPts[0];
+            const moved = first ? distM(first.lng, first.lat, fix.lng, fix.lat) : 0;
+            const movingNow = (sp !== null && sp >= o.rerouteMinSpeed) || (span > 0 && moved / span >= o.rerouteMinSpeed);
+            if (this.offPts.length >= o.offRouteCount && span >= o.offRouteMinSec && movingNow && moved > 25) {
                 this.offPts = [];
                 if (typeof this.onOffRoute === 'function') this.onOffRoute({ lat: fix.lat, lng: fix.lng, accuracy: acc });
             }
@@ -360,12 +395,16 @@ RouteFollower.prototype.pushFix = function (fix, now) {
         }
         // rolling estimate clearly ahead of / behind the rough fixes (two in a row agree): ease it toward them
         const behind = this.targetS - p.s, sign = Math.sign(behind);
-        if (Math.abs(behind) > 120 + acc) {
+        if (behind < 0 && acc <= o.weakAccuracy) {
+            // v77: truck is behind the real spot -> roll it forward toward it (never backwards)
+            this.targetS += (-behind) * 0.3; this.weakSign = 0;
+            if (-behind > 40 + acc) this.stillSince = 0;
+        } else if (Math.abs(behind) > 120 + acc) {
             if (this.weakSign === sign) this.targetS -= (behind - sign * acc) * 0.3;
             this.weakSign = sign;
         } else {
             this.weakSign = 0;
-            if (-behind > 0 && -behind < 80 + acc && acc <= o.weakAccuracy) this.targetS += (-behind) * 0.25;
+            if (-behind > 0 && acc <= o.weakAccuracy) this.targetS += (-behind) * 0.3;
         }
         return;
     }
@@ -381,7 +420,10 @@ RouteFollower.prototype.pushFix = function (fix, now) {
     // 4) gate: is this fix where we expect the truck to be?
     const err = p.s - this.targetS;
     const deadZone = junky || gap > 6;
-    if (deadZone || Math.abs(err) > Math.max(o.gate, acc * 2.5)) {
+    const resumed = this.resumeAt && now - this.resumeAt < 30000 && acc <= o.resumeTrustAcc;
+    if (resumed) {
+        this.resumeAt = 0; this.pending = null; this.junkUntil = 0; // v78: lock straight back on
+    } else if (deadZone || Math.abs(err) > Math.max(o.gate, acc * 2.5)) {
         // coming out of a dead zone, or far from where we expected: believe it only when a 2nd clean fix
         // agrees with it (moving forward along the line at a speed a real car can do)
         const pd = this.pending, dtp = pd ? (now - pd.t) / 1000 : 0;
@@ -397,6 +439,7 @@ RouteFollower.prototype.pushFix = function (fix, now) {
 
     if (vMeas != null) {
         vMeas = Math.min(vMeas, o.maxSpeed);
+        if (vMeas >= o.stopSpeed) this.stillSince = 0; // v77: moving again, even if the phone sent no speed
         this.vEst = vMeas < o.stopSpeed ? 0 : (this.vEst ? this.vEst * 0.4 + vMeas * 0.6 : vMeas);
     }
     const stopped = vMeas != null && vMeas < o.stopSpeed;
@@ -408,6 +451,28 @@ RouteFollower.prototype.pushFix = function (fix, now) {
     this.lastGoodTime = now;
     this.lastGoodFixTime = now;
     this.lastGoodS = p.s;
+    this.noteMove(fix, now);
+};
+
+// direction of travel from real movement (fixes at least 15 m apart)
+RouteFollower.prototype.noteMove = function (fix, now) {
+    const a = this.moveAnchor;
+    if (!a) { this.moveAnchor = { lng: fix.lng, lat: fix.lat, t: now }; return; }
+    const d = distM(a.lng, a.lat, fix.lng, fix.lat);
+    if (d >= 15) {
+        this.travelBearing = bearingBetween(a.lng, a.lat, fix.lng, fix.lat);
+        this.travelAt = now;
+        this.moveAnchor = { lng: fix.lng, lat: fix.lat, t: now };
+    } else if (now - a.t > 20000) {
+        this.moveAnchor = { lng: fix.lng, lat: fix.lat, t: now };  // sat still a while: start fresh
+    }
+};
+
+// back on screen after being minimised / screen off: forget the stale state and lock on to the next fix
+RouteFollower.prototype.resume = function () {
+    this.resumeAt = Date.now();
+    this.pending = null; this.junkUntil = 0; this.lastRaw = null; this.tpCand = null;
+    this.stillSince = 0; this.offPts = []; this.jumpCount = 0;
 };
 
 RouteFollower.prototype.freeze = function () {
@@ -660,6 +725,7 @@ window.handleAddressInput = async function(value) {
 
 const gps = { running: false, last: null, handle: null, lastSend: 0 };
 let D = null;
+window.__smdDrv = () => D;   // v91: lets the Solo broadcast page's Zoom / Drone buttons reach the live map
 
 function ingest(pos) {
     try { if (typeof window.initDriverActiveMap === 'function' && (!D || !D.map)) window.initDriverActiveMap(); } catch (e) {}
@@ -735,7 +801,36 @@ function smdSetPaused(hidden) {
         database.ref('broadcasts/' + sid).update({ paused: !!hidden, timestamp: Date.now() }).catch(() => {});
     } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => smdSetPaused(document.visibilityState === 'hidden'));
+document.addEventListener('visibilitychange', () => {
+    const hidden = document.visibilityState === 'hidden';
+    smdSetPaused(hidden);
+    if (!hidden) smdLockBackOn();
+});
+window.addEventListener('pageshow', (e) => { if (e.persisted) smdLockBackOn(); });
+window.addEventListener('focus', () => { if (document.visibilityState === 'visible') smdLockBackOn(); });
+
+// v78: the phone pauses (and sometimes kills) the browser's GPS while the screen is off or another app is open.
+// When the broadcast screen comes back: restart GPS, ask for a fresh fix NOW, and let the truck lock straight on.
+let smdLastLock = 0;
+function smdLockBackOn() {
+    try {
+        const q = new URLSearchParams(window.location.search);
+        if (q.get('view') === 'customer' || q.has('session')) return;
+        if (!broadcasting() || !gps.running) return;
+        const now = Date.now();
+        if (now - smdLastLock < 1500) return;  // visibility + focus fire together
+        smdLastLock = now;
+        if (D && D.engine && typeof D.engine.resume === 'function') D.engine.resume();
+        gps.lastSend = 0;
+        if (!gps.bgActive) {
+            watchBrowserGps(); // fresh watch: the old one may have died while hidden
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(ingest, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+            }
+        }
+        if (D && D.map) setTimeout(() => { try { D.map.resize(); } catch (e) {} }, 150);
+    } catch (e) {}
+}
 window.addEventListener('pagehide', () => smdSetPaused(true));
 
 function setBadge(text, ok) {
@@ -902,12 +997,17 @@ function createPinElement() {
 }
 
 // Route lookup: Mapbox Directions first (built for business use), free OSRM demo server as a backup.
-async function getDirections(fromLng, fromLat, toLng, toLat) {
+async function getDirections(fromLng, fromLat, toLng, toLat, heading, accuracy) {
     const pair = fromLng + ',' + fromLat + ';' + toLng + ',' + toLat;
     const token = window.MAPBOX_TOKEN || MAPBOX_TOKEN;
+    // v78: tell the router which way we're driving, so it starts us on our own road (not a side street next to it)
+    const hasHeading = typeof heading === 'number' && isFinite(heading);
+    const extra = hasHeading
+        ? '&bearings=' + Math.round(normDeg(heading)) + ',45;&radiuses=' + Math.round(Math.max(20, Math.min(60, accuracy || 25))) + ';unlimited'
+        : '';
     if (token) {
         try {
-            const res = await fetch('https://api.mapbox.com/directions/v5/mapbox/driving/' + pair + '?geometries=geojson&overview=full&access_token=' + encodeURIComponent(token));
+            const res = await fetch('https://api.mapbox.com/directions/v5/mapbox/driving/' + pair + '?geometries=geojson&overview=full' + extra + '&access_token=' + encodeURIComponent(token));
             if (res.ok) {
                 const data = await res.json();
                 if (data && data.code === 'Ok' && data.routes && data.routes[0] && data.routes[0].geometry && Array.isArray(data.routes[0].geometry.coordinates) && data.routes[0].geometry.coordinates.length > 1) return data;
@@ -915,7 +1015,7 @@ async function getDirections(fromLng, fromLat, toLng, toLat) {
         } catch (e) {}
     }
     try {
-        const res = await fetch('https://router.project-osrm.org/route/v1/driving/' + pair + '?overview=full&geometries=geojson');
+        const res = await fetch('https://router.project-osrm.org/route/v1/driving/' + pair + '?overview=full&geometries=geojson' + extra);
         return await res.json();
     } catch (e) {
         return null;
@@ -988,7 +1088,8 @@ function createTripEngine(map, opts) {
         if (!dPt || E.routeLoading || !E.running) return;
         E.routeLoading = true;
         try {
-            const data = await getDirections(fromLng, fromLat, dPt.lng, dPt.lat);
+            const recentHeading = (F.travelAt && Date.now() - F.travelAt < 20000) ? F.travelBearing : null;
+            const data = await getDirections(fromLng, fromLat, dPt.lng, dPt.lat, recentHeading, E.rawAcc);
             if (!E.running) return;
             if (data && data.code === 'Ok' && data.routes && data.routes[0] && data.routes[0].geometry && Array.isArray(data.routes[0].geometry.coordinates) && data.routes[0].geometry.coordinates.length > 1) {
                 const r = data.routes[0];
@@ -1168,13 +1269,14 @@ function createTripEngine(map, opts) {
             E.lastFrame = now;
             E.raf = requestAnimationFrame(frame);
             F.pushFix({ lat: fixLat, lng: fixLng, accuracy: acc, speed: spRaw });
-            if (dPt) fetchRoute(fixLng, fixLat);
+            E.firstFixAt = now;
+            if (dPt && acc <= 50) fetchRoute(fixLng, fixLat);   // v78: rough first guess? wait a moment for a real GPS fix
             return output();
         }
 
         if (acc <= FOLLOW_CFG.weakAccuracy) { E.preLng = fixLng; E.preLat = fixLat; }
 
-        if (dPt && !F.route && !E.routeLoading && now >= (E.routeRetryAt || 0) && acc <= 150) {
+        if (dPt && !F.route && !E.routeLoading && now >= (E.routeRetryAt || 0) && (acc <= 50 || (now - (E.firstFixAt || now) > 6000 && acc <= 150))) {
             fetchRoute(fixLng, fixLat);
         }
 
@@ -1197,6 +1299,7 @@ function createTripEngine(map, opts) {
     };
 
     E.freeze = function () { F.freeze(); E.speedMs = 0; };
+    E.resume = function () { F.resume(); E.follow = true; };
 
     E.setDest = function (d) {
         if (d && isFinite(Number(d.lat)) && isFinite(Number(d.lng)) && !(Number(d.lat) === 0 && Number(d.lng) === 0)) {
@@ -1430,6 +1533,7 @@ window.endBroadcastAndHome = function () {
 };
 
 let C = null;
+window.__smdCust = () => C;   // v91: lets the customer page's Zoom / Drone buttons reach the live map
 function teardownCustomer() {
     if (!C) return;
     try { C.ref.off('value', C.cb); } catch (e) {}

@@ -61,9 +61,22 @@ export default async function handler(req, res) {
         await grant(fb, uid, Date.now() + 31 * 24 * 60 * 60 * 1000);          // access starts right away
       }
     } else if (event.type === 'invoice.paid') {
-      const uid = (await fb.database().ref('stripeCustomers/' + obj.customer).once('value')).val();
+      let uid = (await fb.database().ref('stripeCustomers/' + obj.customer).once('value')).val();
+      if (!uid) {
+        // Fallback: uid saved on the subscription at checkout
+        const meta = (obj.parent && obj.parent.subscription_details && obj.parent.subscription_details.metadata)
+                  || (obj.subscription_details && obj.subscription_details.metadata)
+                  || (obj.lines && obj.lines.data && obj.lines.data[0] && obj.lines.data[0].metadata)
+                  || {};
+        uid = meta.uid;
+        if (uid && obj.customer) await fb.database().ref('stripeCustomers/' + obj.customer).set(uid);
+      }
       const periodEnd = obj.lines && obj.lines.data && obj.lines.data[0] && obj.lines.data[0].period && obj.lines.data[0].period.end;
-      if (uid && periodEnd) await grant(fb, uid, periodEnd * 1000 + 2 * 24 * 60 * 60 * 1000); // period end + 2 days grace
+      if (uid && periodEnd) {
+        await grant(fb, uid, periodEnd * 1000 + 2 * 24 * 60 * 60 * 1000); // period end + 2 days grace
+      } else {
+        console.warn('invoice.paid: no uid found for customer', obj.customer);
+      }
     }
 
     return res.status(200).json({ received: true });

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COUNTRY PAWZ GROOMING — Live Dispatch</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: "Inter", sans-serif; }
+    .brand-font { font-family: "Russo One", sans-serif; letter-spacing: 0.03em; }
+    .leaflet-control-attribution, .leaflet-control-zoom { display: none !important; }
+    #map-stage.is-3d #map { transform: perspective(760px) rotateX(26deg) scale(1.1); transform-origin: 50% 56%; }
+    #map { transform: perspective(760px) rotateX(0deg) scale(1); transform-origin: 50% 50%; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+    .headTilt { transform-box: view-box; transform-origin: 200px 215px; animation: tilt 3.2s ease-in-out infinite; }
+    @keyframes tilt { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+    .breathe { transform-box: view-box; transform-origin: 200px 320px; animation: breathe 2.6s ease-in-out infinite; }
+    @keyframes breathe { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.012,1.025); } }
+    .earL, .earR { transform-box: view-box; }
+    .earL { transform-origin: 148px 128px; animation: earL 3.2s ease-in-out infinite; }
+    .earR { transform-origin: 252px 128px; animation: earR 3.2s ease-in-out infinite; }
+    @keyframes earL { 0%,100% { transform: rotate(4deg); } 50% { transform: rotate(-3deg); } }
+    @keyframes earR { 0%,100% { transform: rotate(3deg); } 50% { transform: rotate(-4deg); } }
+    .eye { transform-box: fill-box; transform-origin: center; animation: blink 4.5s infinite; }
+    @keyframes blink { 0%,93%,100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+    .tongue { transform-box: fill-box; transform-origin: top center; animation: pant 0.6s ease-in-out infinite alternate; }
+    @keyframes pant { from { transform: scaleY(0.85); } to { transform: scaleY(1.1); } }
+    .tail { transform-box: view-box; transform-origin: 262px 300px; animation: wag 0.45s ease-in-out infinite alternate; }
+    @keyframes wag { from { transform: rotate(-12deg); } to { transform: rotate(14deg); } }
+    .hand { transform-box: view-box; transform-origin: 285px 95px; animation: trim 2.8s ease-in-out infinite; }
+    @keyframes trim { 0%,100% { transform: translate(0,0) rotate(0deg); } 35% { transform: translate(-16px,6px) rotate(-6deg); } 70% { transform: translate(6px,10px) rotate(5deg); } }
+    .bladeA, .bladeB { transform-box: view-box; transform-origin: 0 0; }
+    .bladeA { animation: snipA 0.32s ease-in-out infinite alternate; }
+    .bladeB { animation: snipB 0.32s ease-in-out infinite alternate; }
+    @keyframes snipA { from { transform: rotate(0deg); } to { transform: rotate(13deg); } }
+    @keyframes snipB { from { transform: rotate(0deg); } to { transform: rotate(-13deg); } }
+    .clip { opacity: 0; transform-box: view-box; animation: fall 2.4s ease-in infinite; }
+    .c2 { animation-delay: 0.5s; } .c3 { animation-delay: 1s; } .c4 { animation-delay: 1.5s; } .c5 { animation-delay: 1.95s; }
+    @keyframes fall { 0% { opacity: 0; transform: translate(0,0) rotate(0deg); } 10% { opacity: 1; } 60% { transform: translate(14px,120px) rotate(200deg); opacity: 1; } 100% { opacity: 0; transform: translate(6px,205px) rotate(380deg); } }
+    .spark { transform-box: fill-box; transform-origin: center; animation: twinkle 2s ease-in-out infinite; }
+    .s2 { animation-delay: 0.5s; } .s3 { animation-delay: 1s; } .s4 { animation-delay: 1.5s; }
+    @keyframes twinkle { 0%,100% { opacity: 0; transform: scale(0.3) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-3 sm:p-6 select-none">
+  <div id="main-card" class="w-full max-w-md bg-zinc-900 text-white rounded-3xl shadow-[0_24px_60px_rgba(0,0,0,0.65)] border border-pink-400/40 overflow-hidden">
+    <div class="px-4 py-3.5 bg-zinc-950/95 border-b border-zinc-800 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-teal-400/50 shadow-md flex items-center justify-center bg-[#c6e9e5]">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="44" height="44" aria-label="Groomer trimming dog fur">
+            <defs>
+              <radialGradient id="cpBadge" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#f3fbfa"/><stop offset="1" stop-color="#c6e9e5"/></radialGradient>
+              <radialGradient id="cpFur" cx="42%" cy="32%" r="70%"><stop offset="0" stop-color="#fde6c4"/><stop offset="0.55" stop-color="#eab57b"/><stop offset="1" stop-color="#c98a50"/></radialGradient>
+              <radialGradient id="cpFurLight" cx="45%" cy="35%" r="70%"><stop offset="0" stop-color="#fff4e2"/><stop offset="1" stop-color="#f0c995"/></radialGradient>
+              <linearGradient id="cpEar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cf8f52"/><stop offset="1" stop-color="#8e5428"/></linearGradient>
+              <radialGradient id="cpNose" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#6a4a3e"/><stop offset="1" stop-color="#1b110d"/></radialGradient>
+              <radialGradient id="cpEye" cx="40%" cy="40%" r="60%"><stop offset="0" stop-color="#7a4a24"/><stop offset="1" stop-color="#170b05"/></radialGradient>
+              <linearGradient id="cpBandana" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b97e3"/><stop offset="1" stop-color="#2459a8"/></linearGradient>
+              <linearGradient id="cpTable" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9"/><stop offset="1" stop-color="#aebdcc"/></linearGradient>
+              <linearGradient id="cpSteel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#a3afbb"/><stop offset="1" stop-color="#dfe5eb"/></linearGradient>
+              <linearGradient id="cpSkin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d4b4"/><stop offset="1" stop-color="#d9a17b"/></linearGradient>
+              <linearGradient id="cpSleeve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#33c0b0"/><stop offset="1" stop-color="#1a877b"/></linearGradient>
+              <pattern id="cpDots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#ffffff" opacity="0.85"/></pattern>
+              <filter id="cpFluff" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="8" xChannelSelector="R" yChannelSelector="G"/></filter>
+              <filter id="cpShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#3a2a1a" flood-opacity="0.18"/></filter>
+              <clipPath id="cpClip"><circle cx="200" cy="200" r="190"/></clipPath>
+            </defs>
+            <circle cx="200" cy="200" r="190" fill="url(#cpBadge)"/>
+            <g clip-path="url(#cpClip)">
+              <g fill="#ffffff">
+                <path class="spark s1" d="M92 92 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z"/>
+                <path class="spark s2" d="M322 200 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z"/>
+                <path class="spark s3" d="M78 222 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/>
+                <path class="spark s4" d="M118 40 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/>
+              </g>
+              <rect x="152" y="336" width="12" height="70" fill="#8796a6"/>
+              <rect x="236" y="336" width="12" height="70" fill="#8796a6"/>
+              <rect x="62" y="318" width="276" height="20" rx="10" fill="url(#cpTable)"/>
+              <ellipse cx="200" cy="320" rx="96" ry="9" fill="#3a2a1a" opacity="0.14"/>
+              <g filter="url(#cpShadow)">
+                <g class="tail"><g filter="url(#cpFluff)" fill="url(#cpFur)"><circle cx="282" cy="292" r="14"/><circle cx="296" cy="274" r="13"/><circle cx="302" cy="254" r="12"/><circle cx="298" cy="236" r="11"/></g></g>
+                <g class="breathe">
+                  <g filter="url(#cpFluff)">
+                    <circle cx="136" cy="292" r="36" fill="url(#cpFur)"/><circle cx="264" cy="292" r="36" fill="url(#cpFur)"/>
+                    <ellipse cx="200" cy="262" rx="72" ry="70" fill="url(#cpFur)"/><ellipse cx="200" cy="252" rx="46" ry="54" fill="url(#cpFurLight)"/>
+                    <rect x="158" y="250" width="34" height="68" rx="17" fill="url(#cpFur)"/><rect x="208" y="250" width="34" height="68" rx="17" fill="url(#cpFur)"/>
+                    <ellipse cx="175" cy="314" rx="20" ry="11" fill="url(#cpFurLight)"/><ellipse cx="225" cy="314" rx="20" ry="11" fill="url(#cpFurLight)"/>
+                  </g>
+                  <g fill="none" stroke="#fff3e0" stroke-width="2" stroke-linecap="round" opacity="0.7">
+                    <path d="M120 280 q5 -6 10 0"/><path d="M140 300 q5 -6 10 0"/><path d="M255 282 q5 -6 10 0"/><path d="M268 302 q5 -6 10 0"/>
+                    <path d="M165 275 q4 -5 8 0"/><path d="M220 278 q4 -5 8 0"/><path d="M180 230 q4 -5 8 0"/><path d="M205 222 q4 -5 8 0"/><path d="M195 262 q4 -5 8 0"/>
+                  </g>
+                  <g fill="none" stroke="#b9783f" stroke-width="2" stroke-linecap="round" opacity="0.5">
+                    <path d="M170 300 v10"/><path d="M180 302 v9"/><path d="M220 302 v9"/><path d="M230 300 v10"/>
+                  </g>
+                </g>
+                <g class="headTilt">
+                  <g class="earL" filter="url(#cpFluff)"><ellipse cx="140" cy="176" rx="26" ry="52" fill="url(#cpEar)" transform="rotate(12 140 176)"/></g>
+                  <g class="earR" filter="url(#cpFluff)"><ellipse cx="260" cy="176" rx="26" ry="52" fill="url(#cpEar)" transform="rotate(-12 260 176)"/></g>
+                  <path d="M146 204 Q200 220 254 204 L200 262 Z" fill="url(#cpBandana)"/>
+                  <path d="M146 204 Q200 220 254 204 L200 262 Z" fill="url(#cpDots)"/>
+                  <path d="M146 204 Q200 220 254 204" stroke="#1d4c91" stroke-width="5" fill="none" stroke-linecap="round"/>
+                  <g filter="url(#cpFluff)">
+                    <circle cx="200" cy="150" r="62" fill="url(#cpFur)"/><circle cx="156" cy="172" r="30" fill="url(#cpFur)"/><circle cx="244" cy="172" r="30" fill="url(#cpFur)"/>
+                    <circle cx="172" cy="100" r="24" fill="url(#cpFurLight)"/><circle cx="200" cy="88" r="28" fill="url(#cpFurLight)"/><circle cx="228" cy="100" r="24" fill="url(#cpFurLight)"/><circle cx="186" cy="112" r="20" fill="url(#cpFurLight)"/><circle cx="214" cy="112" r="20" fill="url(#cpFurLight)"/>
+                    <ellipse cx="174" cy="132" rx="14" ry="8" fill="url(#cpFurLight)"/><ellipse cx="226" cy="132" rx="14" ry="8" fill="url(#cpFurLight)"/>
+                    <ellipse cx="200" cy="182" rx="38" ry="28" fill="url(#cpFurLight)"/>
+                  </g>
+                  <g class="eye"><ellipse cx="176" cy="148" rx="11" ry="12" fill="url(#cpEye)"/><circle cx="172" cy="143" r="3.6" fill="#fff"/><circle cx="179" cy="152" r="1.6" fill="#fff" opacity="0.8"/></g>
+                  <g class="eye"><ellipse cx="224" cy="148" rx="11" ry="12" fill="url(#cpEye)"/><circle cx="220" cy="143" r="3.6" fill="#fff"/><circle cx="227" cy="152" r="1.6" fill="#fff" opacity="0.8"/></g>
+                  <path d="M186 168 Q200 160 214 168 Q214 180 200 184 Q186 180 186 168 Z" fill="url(#cpNose)"/><ellipse cx="195" cy="167" rx="5" ry="2.5" fill="#fff" opacity="0.45"/>
+                  <path class="tongue" d="M192 196 Q192 212 200 213 Q208 212 208 196 Z" fill="#f0727e"/>
+                  <path d="M200 184 V194 M200 194 Q190 202 181 195 M200 194 Q210 202 219 195" stroke="#3b2418" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+                  <ellipse cx="160" cy="176" rx="9" ry="5" fill="#f29a9a" opacity="0.45"/><ellipse cx="240" cy="176" rx="9" ry="5" fill="#f29a9a" opacity="0.45"/>
+                </g>
+              </g>
+              <g fill="none" stroke="#f0c995" stroke-width="3" stroke-linecap="round">
+                <path class="clip c1" d="M244 98 q4 -6 8 0 q4 6 8 0"/><path class="clip c2" d="M236 90 q4 -5 7 0"/><path class="clip c3" d="M250 108 q3 -5 7 0 q3 5 6 0"/><path class="clip c4" d="M240 102 q4 -5 7 0"/><path class="clip c5" d="M232 94 q3 -5 7 0 q3 5 7 0"/>
+              </g>
+              <g class="hand">
+                <g transform="translate(285 95) rotate(-20)">
+                  <rect x="56" y="-19" width="140" height="38" rx="8" fill="url(#cpSleeve)"/><rect x="52" y="-21" width="14" height="42" rx="5" fill="#16756a"/>
+                  <ellipse cx="44" cy="0" rx="20" ry="17" fill="url(#cpSkin)"/>
+                  <g class="bladeA"><path d="M6 -2.5 L-56 -1 Q-59 0 -56 1.5 L6 3 Z" fill="url(#cpSteel)" stroke="#7d8996" stroke-width="0.8"/><path d="M2 2 L18 9" stroke="#e05a5a" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="11" r="8" fill="none" stroke="#e05a5a" stroke-width="4.5"/></g>
+                  <g class="bladeB"><path d="M6 -3 L-56 -1.5 Q-59 0 -56 1 L6 2.5 Z" fill="url(#cpSteel)" stroke="#7d8996" stroke-width="0.8"/><path d="M2 -2 L18 -9" stroke="#e05a5a" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="-11" r="8" fill="none" stroke="#e05a5a" stroke-width="4.5"/></g>
+                  <circle cx="0" cy="0" r="2.8" fill="#5b6672"/>
+                  <rect x="18" y="-18" width="24" height="11" rx="5.5" fill="url(#cpSkin)" stroke="#c98d68" stroke-width="0.8"/><rect x="18" y="7" width="26" height="11" rx="5.5" fill="url(#cpSkin)" stroke="#c98d68" stroke-width="0.8"/><rect x="30" y="17" width="20" height="9" rx="4.5" fill="url(#cpSkin)" stroke="#c98d68" stroke-width="0.8"/>
+                </g>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-pink-400 animate-pulse"></span>
+            <span class="text-[10px] uppercase tracking-widest text-pink-300 font-black">Live Grooming Tracker</span>
+          </div>
+          <h1 id="company-name" class="brand-font italic text-lg uppercase truncate text-white">COUNTRY PAWZ GROOMING</h1>
+          <p id="sub-tagline" class="text-[11px] text-zinc-400 font-semibold truncate">Cleveland, TX &bull; Pet Grooming &amp; Styling</p>
+        </div>
+      </div>
+      <a id="call-btn" href="#message" class="bg-pink-500 hover:bg-pink-400 text-zinc-950 text-[11px] font-black uppercase tracking-wider px-3 py-2.5 rounded-xl shrink-0 shadow-sm">MESSAGE</a>
+    </div>
+    <div id="map-stage" class="is-3d relative w-full h-[360px] bg-zinc-800 overflow-hidden">
+      <div id="map" class="w-full h-full"></div>
+      <button id="drop-pill" type="button" class="absolute top-3 left-3 z-[500] bg-zinc-950/90 hover:bg-zinc-900 text-pink-300 text-[10px] font-black uppercase tracking-wider px-3 py-1.5 rounded-full shadow border border-pink-400/35 cursor-pointer">CLEVELAND, TX &rarr; WESTBOUND</button>
+      <div class="absolute top-3 right-3 z-[500] flex flex-col items-end gap-1.5">
+        <button id="btn-3d" type="button" class="bg-pink-500 hover:bg-pink-400 text-zinc-950 text-[11px] font-black px-2.5 py-1 rounded-lg shadow cursor-pointer">3D ON</button>
+        <button id="btn-fit" type="button" class="bg-zinc-950/90 hover:bg-zinc-900 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow border border-zinc-700 cursor-pointer">Fit Both</button>
+        <div class="flex flex-col bg-zinc-950/90 rounded-lg shadow border border-zinc-700 overflow-hidden">
+          <button id="btn-zoom-in" type="button" class="w-7 h-7 text-white font-black text-sm hover:bg-zinc-800 cursor-pointer">+</button>
+          <button id="btn-zoom-out" type="button" class="w-7 h-7 text-white font-black text-sm hover:bg-zinc-800 border-t border-zinc-700 cursor-pointer">&minus;</button>
+        </div>
+      </div>
+    </div>
+    <div class="px-4 py-3.5 bg-zinc-900">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">Groomer Arriving In</div>
+          <div class="mt-0.5 flex items-baseline gap-1.5">
+            <span id="eta-mins" class="text-2xl font-black text-white">5 mins</span>
+            <span id="eta-dist" class="text-xs font-semibold text-zinc-400">(2.4 mi)</span>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="inline-block bg-pink-500 text-zinc-950 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg">UNIT EN ROUTE</span>
+          <div class="mt-1 text-[11px] text-zinc-300 leading-tight">
+            <div>Groomer: <strong id="driver-name" class="text-white">Sabrina</strong></div>
+            <div id="unit-label" class="text-zinc-400 text-[10px]">Mobile Styling Unit #1 &bull; Cleveland, TX</div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-3 h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+        <div id="progress-bar" class="h-full w-1/3 rounded-full" style="background:linear-gradient(90deg,#ec4899,#2dd4bf);"></div>
+      </div>
+      <div class="mt-3 flex items-center justify-between text-[11px] text-zinc-400">
+        <span>No app download &bull; Instant SMS link</span>
+        <span>Powered by <strong class="text-pink-300 font-extrabold">SeeMyDriver</strong></span>
+      </div>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const company = params.get("company") || "COUNTRY PAWZ GROOMING";
+    const driver = params.get("driver") || "Sabrina";
+    const tagline = params.get("tagline") || "Cleveland, TX • Pet Grooming & Styling";
+    const phone = (params.get("phone") || "").replace(/[^\d+]/g, "");
+    const unit = params.get("unit") || "Mobile Styling Unit #1 • Cleveland, TX";
+    document.getElementById("company-name").textContent = company;
+    document.getElementById("sub-tagline").textContent = tagline;
+    document.getElementById("driver-name").textContent = driver;
+    document.getElementById("unit-label").textContent = unit;
+    const callBtn = document.getElementById("call-btn");
+    if (phone) { callBtn.href = "tel:" + phone; callBtn.textContent = "CALL GROOMER"; }
+    const startCleveland = [30.3413, -95.0855];
+    const westWaypoints = [
+      [30.3413, -95.0855],
+      [29.7604, -95.3698],
+      [30.2672, -97.7431],
+      [31.7619, -106.4850],
+      [32.2226, -110.9747],
+      [34.0522, -118.2437]
+    ];
+    let roadLatLngs = [
+      [30.3452, -95.0815],
+      [30.3432, -95.0835],
+      [30.3413, -95.0855],
+      [30.3394, -95.0876],
+      [30.3373, -95.0898]
+    ];
+    let waypointIdx = 1;
+    let extending = false;
+    const map = L.map("map", { center: startCleveland, zoom: 15, zoomControl: false, attributionControl: false });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+    const casing = L.polyline(roadLatLngs, { color: "#09090b", weight: 8.5, opacity: 0.92, lineCap: "round", lineJoin: "round" }).addTo(map);
+    const core = L.polyline(roadLatLngs, { color: "#ec4899", weight: 4.2, opacity: 0.98, lineCap: "round", lineJoin: "round" }).addTo(map);
+    const seeMyDriverTruckSvg = [
+      "<div id=\"smd-truck-rot\" style=\"width:58px;height:54px;display:flex;align-items:center;justify-content:center;will-change:transform;\">",
+      "<svg width=\"56\" height=\"52\" viewBox=\"0 0 64 56\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" style=\"filter:drop-shadow(0 6px 8px rgba(0,0,0,0.55));\">",
+      "<rect x=\"12\" y=\"9\" width=\"8\" height=\"12\" rx=\"3\" fill=\"#09090b\" stroke=\"#94a3b8\" stroke-width=\"1.5\" />",
+      "<rect x=\"44\" y=\"9\" width=\"8\" height=\"12\" rx=\"3\" fill=\"#09090b\" stroke=\"#94a3b8\" stroke-width=\"1.5\" />",
+      "<rect x=\"11\" y=\"34\" width=\"9\" height=\"13\" rx=\"3.2\" fill=\"#09090b\" stroke=\"#cbd5e1\" stroke-width=\"1.6\" />",
+      "<rect x=\"44\" y=\"34\" width=\"9\" height=\"13\" rx=\"3.2\" fill=\"#09090b\" stroke=\"#cbd5e1\" stroke-width=\"1.6\" />",
+      "<rect x=\"20\" y=\"6\" width=\"24\" height=\"44\" rx=\"5\" fill=\"#0f172a\" stroke=\"#ec4899\" stroke-width=\"1.5\" />",
+      "<rect x=\"22.2\" y=\"8.5\" width=\"19.6\" height=\"11\" rx=\"2.5\" fill=\"#1e293b\" />",
+      "<rect x=\"23.2\" y=\"9.8\" width=\"17.6\" height=\"3.4\" rx=\"1.2\" fill=\"#64748b\" />",
+      "<rect x=\"21.5\" y=\"16.2\" width=\"21\" height=\"3.8\" rx=\"1.6\" fill=\"#f472b6\" />",
+      "<rect x=\"26\" y=\"16.8\" width=\"12\" height=\"2.6\" rx=\"1\" fill=\"#fce7f3\" />",
+      "<rect x=\"22.5\" y=\"22\" width=\"19\" height=\"25\" rx=\"2.5\" fill=\"#334155\" />",
+      "<line x1=\"32\" y1=\"23.5\" x2=\"32\" y2=\"45.5\" stroke=\"#64748b\" stroke-width=\"1.5\" />",
+      "<rect x=\"24\" y=\"48\" width=\"16\" height=\"2.4\" rx=\"1\" fill=\"#ec4899\" />",
+      "</svg></div>"
+    ].join("");
+    const truckIcon = L.divIcon({ html: seeMyDriverTruckSvg, className: "", iconSize: [58, 54], iconAnchor: [29, 27] });
+    const truckMarker = L.marker(roadLatLngs[0], { icon: truckIcon, zIndexOffset: 600 }).addTo(map);
+    async function appendNextWestLeg(fromPt) {
+      if (extending || waypointIdx >= westWaypoints.length) return;
+      extending = true;
+      const nextWp = westWaypoints[waypointIdx];
+      try {
+        const url = "https://router.project-osrm.org/route/v1/driving/" + fromPt[1] + "," + fromPt[0] + ";" + nextWp[1] + "," + nextWp[0] + "?overview=full&geometries=geojson";
+        const res = await fetch(url);
+        const data = await res.json();
+        const coords = data && data.routes && data.routes[0] && data.routes[0].geometry && data.routes[0].geometry.coordinates;
+        if (coords && coords.length > 1) {
+          const extra = coords.slice(1).map(([lng, lat]) => [lat, lng]);
+          roadLatLngs = roadLatLngs.concat(extra);
+          casing.setLatLngs(roadLatLngs);
+          core.setLatLngs(roadLatLngs);
+          waypointIdx++;
+        }
+      } catch (_) {}
+      extending = false;
+    }
+    appendNextWestLeg(roadLatLngs[roadLatLngs.length - 1]);
+    let segIndex = 0;
+    let segFrac = 0;
+    const pInit1 = map.latLngToLayerPoint(roadLatLngs[0]);
+    const pInit2 = map.latLngToLayerPoint(roadLatLngs[1]);
+    let lockedAngle = ((Math.atan2(pInit2.y - pInit1.y, pInit2.x - pInit1.x) * 180) / Math.PI) + 90;
+    let distTraveled = 0;
+    const pxPerTick = 1.8;
+    setInterval(() => {
+      if (segIndex >= roadLatLngs.length - 1) return;
+      if (roadLatLngs.length - segIndex < 25) {
+        appendNextWestLeg(roadLatLngs[roadLatLngs.length - 1]);
+      }
+      const a = roadLatLngs[segIndex];
+      const b = roadLatLngs[segIndex + 1];
+      const pa = map.latLngToLayerPoint(a);
+      const pb = map.latLngToLayerPoint(b);
+      const segPx = Math.max(1, Math.hypot(pb.x - pa.x, pb.y - pa.y));
+      const lat = a[0] + (b[0] - a[0]) * segFrac;
+      const lng = a[1] + (b[1] - a[1]) * segFrac;
+      const here = [lat, lng];
+      const lookAhead = roadLatLngs[Math.min(roadLatLngs.length - 1, segIndex + 2)];
+      const p1 = map.latLngToLayerPoint(here);
+      const p2 = map.latLngToLayerPoint(lookAhead);
+      const targetAngle = ((Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI) + 90;
+      truckMarker.setLatLng(here);
+      map.panTo(here, { animate: false });
+      let diff = ((targetAngle - lockedAngle + 540) % 360) - 180;
+      lockedAngle += diff * 0.12;
+      const rotEl = document.getElementById("smd-truck-rot");
+      if (rotEl) rotEl.style.transform = "rotate(" + lockedAngle.toFixed(1) + "deg)";
+      segFrac += pxPerTick / segPx;
+      distTraveled += 0.0025;
+      while (segFrac >= 1 && segIndex < roadLatLngs.length - 2) {
+        segFrac -= 1;
+        segIndex++;
+      }
+      const remMi = (2.4 + (distTraveled % 8)).toFixed(1);
+      const remMin = Math.max(1, Math.round(Number(remMi) * 2.1));
+      document.getElementById("eta-mins").textContent = remMin + (remMin === 1 ? " min" : " mins");
+      document.getElementById("eta-dist").textContent = "(" + remMi + " mi)";
+      document.getElementById("progress-bar").style.width = ((Math.round(distTraveled * 12) % 85) + 15) + "%";
+    }, 50);
+    let is3d = true;
+    const btn3d = document.getElementById("btn-3d");
+    btn3d.addEventListener("click", () => {
+      is3d = !is3d;
+      document.getElementById("map-stage").classList.toggle("is-3d", is3d);
+      btn3d.textContent = is3d ? "3D ON" : "2D";
+    });
+    document.getElementById("btn-fit").addEventListener("click", () => {
+      map.setView(truckMarker.getLatLng(), 15);
+    });
+    document.getElementById("btn-zoom-in").addEventListener("click", () => map.zoomIn());
+    document.getElementById("btn-zoom-out").addEventListener("click", () => map.zoomOut());
+    document.getElementById("drop-pill").addEventListener("click", () => map.setView(truckMarker.getLatLng(), 15));
+  </script>
+</body>
+</html>

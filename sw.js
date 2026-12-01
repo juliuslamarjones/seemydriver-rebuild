@@ -1,54 +1,70 @@
 // ==========================================
-// SEEMYDRIVER - PWA SERVICE WORKER
+// SEEMYDRIVER - PWA SERVICE WORKER (v79)
+// Always the newest version when online. The saved copies are ONLY used when there's no internet.
 // ==========================================
-const CACHE_NAME = 'seemydriver-v78';
-const ASSETS_TO_CACHE = [
-  '/',
-  '/index.html',
-  '/manifest.json'
-];
+const CACHE_NAME = 'seemydriver-v79';
+const ASSETS_TO_CACHE = ['/', '/index.html', '/fleet.html', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
     e.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            return Promise.all(
-                ASSETS_TO_CACHE.map(url => {
-                    return cache.add(url).catch(err => {
-                        console.warn('Failed to cache asset during install:', url, err);
-                    });
-                })
-            );
-        }).then(() => self.skipWaiting())
+        caches.open(CACHE_NAME)
+            .then((cache) => Promise.all(ASSETS_TO_CACHE.map((url) =>
+                cache.add(new Request(url, { cache: 'reload' })).catch((err) => console.warn('Precache failed:', url, err))
+            )))
+            .then(() => self.skipWaiting()) // new version takes over right away
     );
 });
 
 self.addEventListener('activate', (e) => {
     e.waitUntil(
-        caches.keys().then((keyList) => {
-            return Promise.all(keyList.map((key) => {
-                if (key !== CACHE_NAME) {
-                    return caches.delete(key);
-                }
-            }));
-        }).then(() => self.clients.claim())
+        caches.keys()
+            .then((keys) => Promise.all(keys.map((key) => (key !== CACHE_NAME ? caches.delete(key) : null))))
+            .then(() => self.clients.claim()) // and controls the pages that are already open
     );
 });
 
-self.addEventListener('fetch', (e) => {
-    if (e.request.method !== 'GET') return;
-    var u; try { u = new URL(e.request.url); } catch (x) { return; }
-    if (u.origin !== self.location.origin) return;
-    if (u.pathname.indexOf('/js/') === 0 || u.pathname.slice(-3) === '.js') { /* always network-first, no stale fallback to HTML */ }
+self.addEventListener('message', (e) => {
+    if (e.data === 'SKIP_WAITING') self.skipWaiting();
+});
 
+function isPage(req, url) {
+    return req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html');
+}
+
+self.addEventListener('fetch', (e) => {
+    const req = e.request;
+    if (req.method !== 'GET') return;
+    let url; try { url = new URL(req.url); } catch (x) { return; }
+    if (url.origin !== self.location.origin) return;   // maps, Firebase, Stripe: never touched
+    if (url.pathname.startsWith('/api/')) return;      // server calls: never cached
+
+    if (isPage(req, url)) {
+        // Pages: skip the phone's HTTP cache completely, always ask the server for the newest copy.
+        // Keep a copy for offline use.
+        e.respondWith(
+            fetch(req, { cache: 'no-store' })
+                .then((res) => {
+                    if (res && res.ok) {
+                        const copy = res.clone();
+                        caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+                    }
+                    return res;
+                })
+                .catch(() => caches.match(req).then((hit) => hit || caches.match('/index.html') || caches.match('/')))
+        );
+        return;
+    }
+
+    // Everything else (js, css, images): network first, saved copy only when offline.
     e.respondWith(
-        fetch(e.request)
-            .then((response) => {
-                return response;
+        fetch(req)
+            .then((res) => {
+                if (res && res.ok && (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/'))) {
+                    const copy = res.clone();
+                    caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+                }
+                return res;
             })
-            .catch(() => {
-                return caches.match(e.request).then((cachedResponse) => {
-                    return cachedResponse || (e.request.mode === 'navigate' ? caches.match('/') : Response.error());
-                });
-            })
+            .catch(() => caches.match(req).then((hit) => hit || Response.error()))
     );
 });

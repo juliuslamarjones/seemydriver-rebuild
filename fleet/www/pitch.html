@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A&G Tow Service ? Live Dispatch</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .brand-font { font-family: 'Russo One', sans-serif; letter-spacing: 0.03em; }
+    .maplibregl-ctrl-attrib, .maplibregl-ctrl-logo { display: none !important; }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-200 flex flex-col items-center justify-center p-3 sm:p-6 select-none">
+
+  <!-- Optional Link Generator Drawer (?builder=1) -->
+  <div id="builder-panel" class="hidden w-full max-w-md mb-4 bg-white border-2 border-zinc-900 rounded-2xl p-4 shadow-xl space-y-3">
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-black uppercase tracking-wider text-zinc-900">Pitch Link Builder (Any Business)</span>
+      <button onclick="document.getElementById('builder-panel').classList.add('hidden')" class="text-zinc-500 hover:text-zinc-900 text-xs font-bold">Close &times;</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+      <input id="b-company" type="text" placeholder="Business Name" class="bg-zinc-50 border border-zinc-300 rounded-lg px-3 py-2 text-zinc-900" />
+      <input id="b-driver" type="text" placeholder="Driver Name (e.g. Gabriel)" class="bg-zinc-50 border border-zinc-300 rounded-lg px-3 py-2 text-zinc-900" />
+      <input id="b-tagline" type="text" placeholder="Tagline" class="bg-zinc-50 border border-zinc-300 rounded-lg px-3 py-2 text-zinc-900" />
+      <input id="b-phone" type="text" placeholder="Phone (e.g. 832-555-0199)" class="bg-zinc-50 border border-zinc-300 rounded-lg px-3 py-2 text-zinc-900" />
+      <div class="sm:col-span-2 flex items-center gap-2">
+        <input id="b-color" type="color" value="#dc2626" class="h-9 w-12 bg-zinc-50 border border-zinc-300 rounded cursor-pointer" />
+        <button onclick="generatePitchLink()" class="flex-1 bg-zinc-900 hover:bg-zinc-800 text-white font-black py-2 px-3 rounded-lg cursor-pointer">Copy Custom Pitch Link</button>
+      </div>
+    </div>
+    <p id="copy-status" class="text-[11px] text-emerald-600 font-bold hidden">Copied custom URL to clipboard!</p>
+  </div>
+
+  <!-- Centered Crisp Customer Tracking Card -->
+  <div id="main-card" class="w-full max-w-md bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.18)] border-2 overflow-hidden" style="border-color:#dc2626;">
+
+    <!-- Card Header -->
+    <div class="px-4 py-3.5 bg-white border-b border-zinc-200 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div id="brand-badge" class="w-11 h-11 rounded-xl flex flex-col items-center justify-center font-black text-white shrink-0 shadow-sm" style="background:linear-gradient(135deg,#dc2626,#7f1d1d);">
+          <span id="badge-initials" class="brand-font text-sm leading-none">A&amp;G</span>
+          <span class="text-[8px] uppercase tracking-widest text-yellow-300 font-extrabold mt-0.5">24/7</span>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+            <span id="live-label" class="text-[10px] uppercase tracking-widest text-red-600 font-black">Live Tow Tracker</span>
+          </div>
+          <h1 id="company-name" class="brand-font italic text-lg uppercase truncate text-zinc-900">A&amp;G TOW SERVICE</h1>
+          <p id="sub-tagline" class="text-[11px] text-zinc-500 font-semibold truncate">Houston, TX &bull; Flatbed &amp; Roadside Recovery</p>
+        </div>
+      </div>
+
+      <a id="call-btn" href="tel:8325550199" class="text-white text-xs font-black uppercase tracking-wider px-3.5 py-2.5 rounded-xl transition shrink-0 shadow-sm" style="background:#dc2626;">
+        Call Driver
+      </a>
+    </div>
+
+    <!-- Contained 3D Map Window Inside Card -->
+    <div id="map-wrap" class="relative w-full h-80 sm:h-96 bg-zinc-100 overflow-hidden">
+      <div id="map" class="w-full h-full"></div>
+
+      <!-- Top-Left Hint Pill -->
+      <div class="absolute top-3 left-3 z-10 bg-white/95 backdrop-blur px-2.5 py-1 rounded-full shadow border border-zinc-200 text-[10px] font-extrabold text-zinc-700 uppercase tracking-wider">
+        Tap Map to Set Drop-Off
+      </div>
+
+      <!-- Top-Right Interactive Customer Controls (3D, Fit Both, Zoom +/-) -->
+      <div class="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
+        <button id="btn-3d" onclick="toggle3D()" title="Toggle 3D View" class="bg-zinc-900 text-amber-400 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-black px-2.5 py-1.5 rounded-xl shadow-md cursor-pointer transition">
+          3D ON
+        </button>
+        <button id="btn-fit" onclick="fitBoth()" title="Fit Driver & Customer" class="bg-white/95 hover:bg-zinc-100 text-zinc-900 border border-zinc-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl shadow-md cursor-pointer transition">
+          Fit Both
+        </button>
+        <div class="flex flex-col bg-white/95 border border-zinc-300 rounded-xl shadow-md overflow-hidden">
+          <button onclick="map.zoomIn()" title="Zoom In" class="hover:bg-zinc-100 text-zinc-900 font-black text-base py-1 px-2.5 border-b border-zinc-200 cursor-pointer leading-none">+</button>
+          <button onclick="map.zoomOut()" title="Zoom Out" class="hover:bg-zinc-100 text-zinc-900 font-black text-base py-1 px-2.5 cursor-pointer leading-none">&minus;</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card Bottom Dispatch, Driver & ETA Info -->
+    <div class="p-4 bg-white">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-zinc-500 font-bold">Truck Arriving In</p>
+          <p id="eta-text" class="text-2xl sm:text-3xl font-black text-zinc-900">5 mins <span class="text-sm font-semibold text-zinc-500">(2.4 mi)</span></p>
+        </div>
+        <div class="text-right">
+          <span id="status-pill" class="inline-block text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full text-white shadow-sm" style="background:#dc2626;">
+            TRUCK EN ROUTE
+          </span>
+          <p id="driver-line" class="text-xs text-zinc-900 font-extrabold mt-1.5">Driver: Gabriel</p>
+          <p id="unit-label" class="text-[11px] text-zinc-500 font-semibold">Black Flatbed #1 &bull; Houston, TX</p>
+        </div>
+      </div>
+
+      <div class="w-full bg-zinc-200 h-2.5 rounded-full overflow-hidden mb-3 p-0.5">
+        <div id="progress-bar" class="h-full rounded-full transition-all duration-300" style="width: 40%; background:linear-gradient(90deg,#dc2626,#eab308);"></div>
+      </div>
+
+      <div class="flex items-center justify-between text-[11px] text-zinc-500 pt-2.5 border-t border-zinc-200">
+        <span class="text-zinc-700 font-semibold">No app download &bull; Instant SMS link</span>
+        <a href="https://www.seemydriver.com" class="text-zinc-900 hover:underline font-extrabold">Powered by SeeMyDriver</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const company = params.get('company') || 'A&G TOW SERVICE';
+    const driver = params.get('driver') || 'Gabriel';
+    const tagline = params.get('tagline') || 'Houston, TX • Flatbed & Roadside Recovery';
+    const phone = params.get('phone') || '832-555-0199';
+    const unit = params.get('unit') || 'Black Flatbed #1 • Houston, TX';
+    const accent = '#' + (params.get('color') || 'dc2626').replace('#', '');
+
+    document.title = company + ' — Live Driver Tracking';
+    document.getElementById('company-name').textContent = company;
+    document.getElementById('driver-line').textContent = 'Driver: ' + driver;
+    document.getElementById('sub-tagline').textContent = tagline;
+    document.getElementById('unit-label').textContent = unit;
+    document.getElementById('call-btn').href = 'tel:' + phone.replace(/[^0-9+]/g, '');
+
+    const initials = company.replace(/[^a-zA-Z0-9& ]/g, '').split(/s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase() || 'A&G';
+    document.getElementById('badge-initials').textContent = initials;
+
+    document.getElementById('main-card').style.borderColor = accent;
+    document.getElementById('live-label').style.color = accent;
+    document.getElementById('call-btn').style.background = accent;
+    document.getElementById('brand-badge').style.background = `linear-gradient(135deg, ${accent}, #18181b)`;
+    document.getElementById('status-pill').style.background = accent;
+    document.getElementById('progress-bar').style.background = `linear-gradient(90deg, ${accent}, #eab308)`;
+
+    if (params.get('builder') === '1') {
+      document.getElementById('builder-panel').classList.remove('hidden');
+      document.getElementById('b-company').value = company;
+      document.getElementById('b-driver').value = driver;
+      document.getElementById('b-tagline').value = tagline;
+      document.getElementById('b-phone').value = phone;
+      document.getElementById('b-color').value = accent;
+    }
+
+    function generatePitchLink() {
+      const u = new URL(window.location.origin + window.location.pathname);
+      u.searchParams.set('company', document.getElementById('b-company').value || 'A&G TOW SERVICE');
+      u.searchParams.set('driver', document.getElementById('b-driver').value || 'Gabriel');
+      u.searchParams.set('tagline', document.getElementById('b-tagline').value || 'Houston, TX • 24/7 Service');
+      u.searchParams.set('phone', document.getElementById('b-phone').value || '832-555-0199');
+      u.searchParams.set('color', (document.getElementById('b-color').value || '#dc2626').replace('#', ''));
+      navigator.clipboard.writeText(u.toString());
+      const st = document.getElementById('copy-status');
+      st.classList.remove('hidden');
+      setTimeout(() => st.classList.add('hidden'), 3000);
+    }
+
+    
+    // Dynamic territory support (?lat=&lng=&zoom=&city=) with default Houston fallback
+    const reqLat = parseFloat(params.get('lat'));
+    const reqLng = parseFloat(params.get('lng'));
+    const reqZoom = parseFloat(params.get('zoom'));
+    const hasCustomGeo = !Number.isNaN(reqLat) && !Number.isNaN(reqLng);
+
+    const baseCenter = hasCustomGeo ? [reqLng, reqLat] : [-95.3745, 29.7715];
+    const baseZoom = !Number.isNaN(reqZoom) ? reqZoom : 13.75;
+    const startLngLat = [baseCenter[0] - 0.0605, baseCenter[1] + 0.0050];
+    let destLngLat = [baseCenter[0] + 0.0395, baseCenter[1] - 0.0365];
+
+    let routeCoords = [startLngLat, destLngLat];
+    let cumDist = [0, 1];
+    let totalMeters = 12000;
+    let totalSeconds = 600;
+    let traveledMeters = 0;
+    let currentTruckLngLat = startLngLat;
+    let is3D = true;
+    let customDropSet = false;
+
+    const INITIAL_CAMERA = {
+      center: baseCenter,
+      zoom: baseZoom,
+      pitch: 56,
+      bearing: 0
+    };
+
+    function haversineMeters(a, b) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(b[1] - a[1]);
+      const dLng = toRad(b[0] - a[0]);
+      const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(s));
+    }
+
+    function buildDistanceTable(coords) {
+      const d = [0];
+      for (let i = 1; i < coords.length; i++) {
+        d.push(d[i - 1] + haversineMeters(coords[i - 1], coords[i]));
+      }
+      return d;
+    }
+
+    function getBearingDeg(a, b) {
+      const dLng = b[0] - a[0];
+      const dLat = b[1] - a[1];
+      return (Math.atan2(dLng, dLat) * 180 / Math.PI + 360) % 360;
+    }
+
+    function sampleRouteAtDistance(distMeters) {
+      const maxD = cumDist[cumDist.length - 1] || 1;
+      const clamped = Math.max(0, Math.min(maxD, distMeters));
+      let idx = 0;
+      while (idx < cumDist.length - 2 && cumDist[idx + 1] < clamped) {
+        idx++;
+      }
+      const segStart = cumDist[idx];
+      const segLen = Math.max(0.001, cumDist[idx + 1] - segStart);
+      const frac = Math.min(1, Math.max(0, (clamped - segStart) / segLen));
+      const p1 = routeCoords[idx];
+      const p2 = routeCoords[idx + 1] || p1;
+      return {
+        lngLat: [
+          p1[0] + (p2[0] - p1[0]) * frac,
+          p1[1] + (p2[1] - p1[1]) * frac
+        ],
+        bearing: (p1[0] !== p2[0] || p1[1] !== p2[1]) ? getBearingDeg(p1, p2) : 0
+      };
+    }
+
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: INITIAL_CAMERA.center,
+      zoom: INITIAL_CAMERA.zoom,
+      pitch: INITIAL_CAMERA.pitch,
+      bearing: INITIAL_CAMERA.bearing,
+      antialias: true
+    });
+
+    // Sleek Unified Black Flatbed Rollback Tow Truck (Single crisp marker ? zero drift!)
+    const truckEl = document.createElement('div');
+    truckEl.innerHTML = `<div id="truck-rot" style="transform:rotate(0deg);transform-origin:center center;">
+      <svg viewBox="0 0 36 68" width="32" height="60" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bodyShade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#09090b"/>
+            <stop offset="30%" stop-color="#27272a"/>
+            <stop offset="70%" stop-color="#18181b"/>
+            <stop offset="100%" stop-color="#09090b"/>
+          </linearGradient>
+          <linearGradient id="bedShade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#18181b"/>
+            <stop offset="50%" stop-color="#3f3f46"/>
+            <stop offset="100%" stop-color="#18181b"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Soft Ground Shadow -->
+        <rect x="7" y="4" width="22" height="61" rx="5" fill="#000000" fill-opacity="0.28"/>
+
+        <!-- Front Steer Wheels -->
+        <rect x="3.5" y="9" width="3.5" height="8" rx="1.5" fill="#09090b"/>
+        <rect x="29" y="9" width="3.5" height="8" rx="1.5" fill="#09090b"/>
+
+        <!-- Rear Dual Wheels (Tandem Flatbed) -->
+        <rect x="3" y="42" width="4" height="8.5" rx="1.5" fill="#09090b"/>
+        <rect x="29" y="42" width="4" height="8.5" rx="1.5" fill="#09090b"/>
+        <rect x="3" y="52" width="4" height="8.5" rx="1.5" fill="#09090b"/>
+        <rect x="29" y="52" width="4" height="8.5" rx="1.5" fill="#09090b"/>
+
+        <!-- Front Hood & Sculpted Black Cab -->
+        <path d="M10 3.5H26C28 3.5 29 5 29 7.2V26H7V7.2C7 5 8 3.5 10 3.5Z" fill="url(#bodyShade)" stroke="#e4e4e7" stroke-width="1.1"/>
+
+        <!-- Chrome Front Grille & Headlights -->
+        <rect x="10.5" y="3" width="15" height="2" rx="1" fill="#e4e4e7"/>
+        <ellipse cx="9.8" cy="4.2" rx="1.4" ry="1" fill="#fef08a"/>
+        <ellipse cx="26.2" cy="4.2" rx="1.4" ry="1" fill="#fef08a"/>
+
+        <!-- Hood Center Crest Line -->
+        <rect x="16.8" y="6" width="2.4" height="4.5" rx="0.8" fill="${accent}"/>
+
+        <!-- Panoramic Tinted Windshield -->
+        <path d="M9.2 14.5L11 10.2H25L26.8 14.5C23.5 15.6 12.5 15.6 9.2 14.5Z" fill="#0284c7" fill-opacity="0.9" stroke="#bae6fd" stroke-width="0.75"/>
+
+        <!-- Chrome Side Mirrors -->
+        <rect x="4.5" y="12.5" width="2.3" height="3.8" rx="0.8" fill="#e4e4e7"/>
+        <rect x="29.2" y="12.5" width="2.3" height="3.8" rx="0.8" fill="#e4e4e7"/>
+
+        <!-- Cab Roof & Emergency Beacon Lightbar -->
+        <rect x="9.5" y="16.5" width="17" height="8" rx="2" fill="#111113" stroke="#52525b" stroke-width="0.7"/>
+        <rect x="10.5" y="21.5" width="15" height="2.2" rx="1" fill="${accent}"/>
+        <circle cx="12" cy="22.6" r="0.9" fill="#facc15"/>
+        <circle cx="18" cy="22.6" r="0.9" fill="#ffffff"/>
+        <circle cx="24" cy="22.6" r="0.9" fill="#facc15"/>
+
+        <!-- Headache Rack / Winch Pylon Behind Cab -->
+        <rect x="6.5" y="26.2" width="23" height="3" rx="1" fill="#18181b" stroke="${accent}" stroke-width="1"/>
+        <rect x="14.5" y="26.8" width="7" height="1.8" rx="0.6" fill="#d4d4d8"/>
+
+        <!-- Long Steel Rollback Flatbed Carrier Deck -->
+        <rect x="6.5" y="29.5" width="23" height="34.5" rx="2" fill="url(#bedShade)" stroke="#e4e4e7" stroke-width="1.1"/>
+
+        <!-- Brand Accent Side Rails -->
+        <rect x="6.8" y="30.5" width="1.8" height="31.5" rx="0.8" fill="${accent}"/>
+        <rect x="27.4" y="30.5" width="1.8" height="31.5" rx="0.8" fill="${accent}"/>
+
+        <!-- Center Winch Track & Tie-Down Crossbars -->
+        <rect x="16" y="30.5" width="4" height="32" rx="0.8" fill="#18181b" stroke="#71717a" stroke-width="0.6"/>
+        <line x1="9.5" y1="37" x2="26.5" y2="37" stroke="#71717a" stroke-width="0.8"/>
+        <line x1="9.5" y1="45" x2="26.5" y2="45" stroke="#71717a" stroke-width="0.8"/>
+        <line x1="9.5" y1="53" x2="26.5" y2="53" stroke="#71717a" stroke-width="0.8"/>
+
+        <!-- Rear Tailgate & LED Lights -->
+        <rect x="7" y="61.2" width="22" height="2.4" rx="0.8" fill="${accent}"/>
+        <circle cx="9.5" cy="62.4" r="1.1" fill="#facc15"/>
+        <circle cx="26.5" cy="62.4" r="1.1" fill="#facc15"/>
+      </svg>
+    </div>`;
+    const truckMarker = new maplibregl.Marker({
+      element: truckEl,
+      rotationAlignment: 'map',
+      pitchAlignment: 'map'
+    }).setLngLat(startLngLat).addTo(map);
+
+    function getVisibleEntryDistance() {
+      const container = document.getElementById('map');
+      const w = container.clientWidth || 420;
+      const h = container.clientHeight || 380;
+      for (let i = 0; i < routeCoords.length; i++) {
+        const pt = map.project(routeCoords[i]);
+        if (pt.x >= -15 && pt.x <= w + 15 && pt.y >= -15 && pt.y <= h + 15) {
+          return Math.max(40, (cumDist[i] || 0) - 90);
+        }
+      }
+      return 40;
+    }
+
+    async function fetchRoadRoute(from, to, shouldFit) {
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.routes && data.routes[0] && data.routes[0].geometry) {
+          routeCoords = data.routes[0].geometry.coordinates;
+          totalMeters = data.routes[0].distance || 12000;
+          totalSeconds = data.routes[0].duration || 600;
+        } else {
+          routeCoords = [from, to];
+        }
+      } catch (e) {
+        routeCoords = [from, to];
+      }
+      cumDist = buildDistanceTable(routeCoords);
+      traveledMeters = customDropSet ? 35 : getVisibleEntryDistance();
+
+      const src = map.getSource('route-src');
+      if (src) {
+        src.setData({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: routeCoords }
+        });
+      }
+      if (shouldFit) {
+        fitBoth();
+      }
+    }
+
+    map.on('load', () => {
+      map.addSource('route-src', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: routeCoords }
+        }
+      });
+
+      map.addLayer({
+        id: 'route-casing',
+        type: 'line',
+        source: 'route-src',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#18181b', 'line-width': 8, 'line-opacity': 0.35 }
+      });
+
+      map.addLayer({
+        id: 'route-line',
+        type: 'line',
+        source: 'route-src',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': accent, 'line-width': 5, 'line-opacity': 0.95 }
+      });
+
+      fetchRoadRoute(startLngLat, destLngLat, false);
+    });
+
+    map.on('click', (e) => {
+      customDropSet = true;
+      destLngLat = [e.lngLat.lng, e.lngLat.lat];
+      fetchRoadRoute(currentTruckLngLat, destLngLat, true);
+    });
+
+    function toggle3D() {
+      is3D = !is3D;
+      const btn = document.getElementById('btn-3d');
+      if (is3D) {
+        map.easeTo({ pitch: 56, duration: 600 });
+        btn.textContent = '3D ON';
+        btn.className = 'bg-zinc-900 text-amber-400 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-black px-2.5 py-1.5 rounded-xl shadow-md cursor-pointer transition';
+      } else {
+        map.easeTo({ pitch: 0, bearing: 0, duration: 600 });
+        btn.textContent = '2D';
+        btn.className = 'bg-white/95 text-zinc-900 hover:bg-zinc-100 border border-zinc-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl shadow-md cursor-pointer transition';
+      }
+    }
+
+    function fitBoth() {
+      const bounds = new maplibregl.LngLatBounds();
+      routeCoords.forEach(pt => bounds.extend(pt));
+      map.fitBounds(bounds, {
+        padding: { top: 65, bottom: 55, left: 45, right: 65 },
+        pitch: is3D ? 56 : 0,
+        duration: 700
+      });
+    }
+
+    let lastTs = performance.now();
+
+    function animate(now) {
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+
+      const maxDist = cumDist[cumDist.length - 1] || 1;
+      const entryDist = customDropSet ? 35 : getVisibleEntryDistance();
+      const simSpeed = 210;
+      traveledMeters += simSpeed * dt;
+
+      if (traveledMeters >= maxDist) {
+        traveledMeters = entryDist;
+      }
+
+      const truckSample = sampleRouteAtDistance(traveledMeters);
+      currentTruckLngLat = truckSample.lngLat;
+      truckMarker.setLngLat(truckSample.lngLat);
+
+      const truckRotEl = document.getElementById('truck-rot');
+      if (truckRotEl) {
+        truckRotEl.style.transform = `rotate(${truckSample.bearing.toFixed(1)}deg)`;
+      }
+
+      if (!customDropSet && traveledMeters > entryDist + 400) {
+        const container = document.getElementById('map');
+        const w = container.clientWidth || 420;
+        const h = container.clientHeight || 380;
+        const screenPt = map.project(truckSample.lngLat);
+        if (screenPt.y > h + 30 || screenPt.x > w + 30) {
+          traveledMeters = entryDist;
+        }
+      }
+
+      const span = Math.max(1, maxDist - entryDist);
+      const pct = Math.min(1, Math.max(0, (traveledMeters - entryDist) / span));
+      const remMiles = Math.max(0.2, 3.2 * (1 - pct)).toFixed(1);
+      const remMins = Math.max(1, Math.round(6 * (1 - pct)));
+
+      document.getElementById('eta-text').innerHTML = remMins + ' mins <span class="text-sm font-semibold text-zinc-500">(' + remMiles + ' mi)</span>';
+      document.getElementById('progress-bar').style.width = Math.round(15 + pct * 85) + '%';
+
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

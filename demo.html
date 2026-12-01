@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>All Around Town Transportation - Live Bus Tracking</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root{--blue:#1747c7;--deep:#0b2a7a;--yellow:#ffc928;--red:#e5262b;--white:#ffffff;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;width:100%;overflow:hidden;font-family:'Trebuchet MS',Verdana,sans-serif;background:#0b2a7a}
+  #map{position:absolute;inset:0}
+  #sky{position:absolute;inset:0;pointer-events:none;z-index:2}
+  #top{position:absolute;top:0;left:0;right:0;z-index:10;padding:10px 12px 14px;text-align:center;
+    background:linear-gradient(180deg,rgba(11,42,122,.95),rgba(23,71,199,.75) 70%,rgba(23,71,199,0));}
+  #top .name{display:inline-block;background:linear-gradient(180deg,#ffd84d,#ffb400);color:var(--deep);
+    font-weight:900;font-size:19px;letter-spacing:.5px;padding:6px 16px;border-radius:12px;
+    border:3px solid var(--deep);box-shadow:0 4px 0 var(--deep),0 8px 18px rgba(0,0,0,.35);text-transform:uppercase}
+  #top .tag{margin-top:8px;color:#fff;font-weight:700;font-size:13px;text-shadow:0 2px 4px rgba(0,0,0,.6)}
+  #top .tag b{color:var(--yellow)}
+  #eta{position:absolute;left:12px;right:12px;bottom:18px;z-index:10;display:flex;align-items:center;gap:12px;
+    background:rgba(255,255,255,.96);border:3px solid var(--deep);border-radius:18px;padding:12px 14px;
+    box-shadow:0 6px 0 var(--deep),0 14px 28px rgba(0,0,0,.4)}
+  #eta .dot{width:16px;height:16px;border-radius:50%;background:#1fc94a;box-shadow:0 0 0 0 rgba(31,201,74,.7);animation:pulse 1.6s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 14px rgba(31,201,74,0)}100%{box-shadow:0 0 0 0 rgba(31,201,74,0)}}
+  #eta .txt{flex:1;color:var(--deep)}
+  #eta .big{font-size:22px;font-weight:900;line-height:1.1}
+  #eta .small{font-size:12px;font-weight:700;color:#4a5a8a;margin-top:2px}
+  #eta .badge{background:var(--red);color:#fff;font-weight:900;font-size:11px;padding:5px 9px;border-radius:10px;letter-spacing:.5px}
+  .bus{width:64px;height:64px;transform-origin:center;filter:drop-shadow(0 6px 6px rgba(0,0,0,.45))}
+  .stop{width:26px;height:26px;border-radius:50%;background:var(--red);border:4px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.5)}
+  .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{display:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<canvas id="sky"></canvas>
+
+<div id="top">
+  <div class="name">All Around Town Transportation</div>
+  <div class="tag">Your Child's Safety is <b>Our Priority</b> &bull; Live Bus Tracking</div>
+</div>
+
+<div id="eta">
+  <div class="dot"></div>
+  <div class="txt">
+    <div class="big" id="etaBig">Bus is 5 minutes away</div>
+    <div class="small" id="etaSmall">Live now &bull; Humble &amp; Atascocita</div>
+  </div>
+  <div class="badge">LIVE</div>
+</div>
+
+<script>
+/* ===== PART 1: map, 3D buildings, bus, route, camera, ETA ===== */
+
+// Demo route: a loop of real roads near Humble, TX. [lng, lat]
+// Replace with her real pickup route later, or feed live GPS from SeeMyDriver.
+const ROUTE = [
+  [-95.2625,29.9988],[-95.2570,29.9990],[-95.2510,29.9993],[-95.2450,29.9996],
+  [-95.2395,30.0004],[-95.2340,30.0020],[-95.2300,30.0045],[-95.2285,30.0080],
+  [-95.2290,30.0120],[-95.2320,30.0150],[-95.2370,30.0165],[-95.2430,30.0160],
+  [-95.2490,30.0148],[-95.2550,30.0128],[-95.2600,30.0100],[-95.2630,30.0060],
+  [-95.2625,29.9988]
+];
+
+const map = new maplibregl.Map({
+  container:'map',
+  style:'https://tiles.openfreemap.org/styles/liberty',
+  center:ROUTE[0], zoom:16.4, pitch:62, bearing:-20, antialias:true
+});
+
+// ---- helpers ----
+function dist(a,b){const R=6371000,t=Math.PI/180;
+  const dLat=(b[1]-a[1])*t,dLng=(b[0]-a[0])*t;
+  const x=Math.sin(dLat/2)**2+Math.cos(a[1]*t)*Math.cos(b[1]*t)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));}
+function bearing(a,b){const t=Math.PI/180;
+  const y=Math.sin((b[0]-a[0])*t)*Math.cos(b[1]*t);
+  const x=Math.cos(a[1]*t)*Math.sin(b[1]*t)-Math.sin(a[1]*t)*Math.cos(b[1]*t)*Math.cos((b[0]-a[0])*t);
+  return (Math.atan2(y,x)/t+360)%360;}
+
+// cumulative distance table so the bus moves at a steady speed
+const cum=[0];
+for(let i=1;i<ROUTE.length;i++) cum.push(cum[i-1]+dist(ROUTE[i-1],ROUTE[i]));
+const TOTAL=cum[cum.length-1];
+function pointAt(d){
+  d=((d%TOTAL)+TOTAL)%TOTAL;
+  let i=1; while(i<cum.length-1&&cum[i]<d)i++;
+  const seg=cum[i]-cum[i-1], f=seg?(d-cum[i-1])/seg:0;
+  const a=ROUTE[i-1], b=ROUTE[i];
+  return {pos:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f], head:bearing(a,b)};
+}
+
+// smiling blue bus, drawn as inline SVG so no image files are needed
+const BUS_SVG=`<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+ <ellipse cx="50" cy="88" rx="34" ry="7" fill="rgba(0,0,0,.28)"/>
+ <rect x="10" y="22" width="80" height="52" rx="14" fill="#1747c7" stroke="#0b2a7a" stroke-width="4"/>
+ <rect x="10" y="54" width="80" height="9" fill="#ffc928"/>
+ <rect x="17" y="29" width="15" height="17" rx="4" fill="#bfe4ff" stroke="#0b2a7a" stroke-width="2"/>
+ <rect x="36" y="29" width="15" height="17" rx="4" fill="#bfe4ff" stroke="#0b2a7a" stroke-width="2"/>
+ <rect x="55" y="29" width="28" height="21" rx="5" fill="#bfe4ff" stroke="#0b2a7a" stroke-width="2"/>
+ <circle cx="66" cy="40" r="4.2" fill="#0b2a7a"/><circle cx="76" cy="40" r="4.2" fill="#0b2a7a"/>
+ <path d="M62 46 Q71 53 80 46" stroke="#0b2a7a" stroke-width="3" fill="none" stroke-linecap="round"/>
+ <circle cx="28" cy="76" r="9" fill="#222" stroke="#fff" stroke-width="3"/>
+ <circle cx="72" cy="76" r="9" fill="#222" stroke="#fff" stroke-width="3"/>
+</svg>`;
+const busEl=document.createElement('div');
+busEl.className='bus'; busEl.innerHTML=BUS_SVG;
+const busMarker=new maplibregl.Marker({element:busEl,rotationAlignment:'map',pitchAlignment:'map'})
+  .setLngLat(ROUTE[0]).addTo(map);
+
+// parent's stop (the red pin the ETA counts down to)
+const STOP_AT=cum[7]; // distance along the route
+const stopEl=document.createElement('div'); stopEl.className='stop';
+new maplibregl.Marker({element:stopEl}).setLngLat(pointAt(STOP_AT).pos).addTo(map);
+
+map.on('load',()=>{
+  // glowing route line
+  map.addSource('route',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:ROUTE}}});
+  map.addLayer({id:'route-glow',type:'line',source:'route',
+    paint:{'line-color':'#ffc928','line-width':16,'line-opacity':.35,'line-blur':8}});
+  map.addLayer({id:'route-line',type:'line',source:'route',
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#1747c7','line-width':6}});
+  map.addLayer({id:'route-dash',type:'line',source:'route',
+    paint:{'line-color':'#ffffff','line-width':2,'line-dasharray':[1,2]}});
+
+  // 3D buildings from the vector tiles
+  const layers=map.getStyle().layers;
+  const hasBuilding=layers.find(l=>l['source-layer']==='building');
+  if(hasBuilding){
+    map.setLayoutProperty(hasBuilding.id,'visibility','none');
+    map.addLayer({
+      id:'3d-buildings',source:hasBuilding.source,'source-layer':'building',type:'fill-extrusion',minzoom:14,
+      paint:{
+        'fill-extrusion-color':['interpolate',['linear'],['get','render_height'],0,'#cfd8ee',40,'#aab8e0',120,'#8196d1'],
+        'fill-extrusion-height':['coalesce',['get','render_height'],12],
+        'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
+        'fill-extrusion-opacity':.92
+      }
+    });
+  }
+  startDrive();
+});
+
+// ---- the drive loop: steady speed, smooth heading, camera chases the bus ----
+const SPEED=14;            // metres per second (about 31 mph)
+let odo=0, last=null, smoothHead=0, camBearing=-20;
+
+function angleLerp(a,b,t){let d=((b-a+540)%360)-180;return (a+d*t+360)%360;}
+
+function startDrive(){
+  function frame(ts){
+    if(last===null) last=ts;
+    const dt=Math.min((ts-last)/1000,.1); last=ts;
+    odo+=SPEED*dt;
+    const p=pointAt(odo);
+    smoothHead=angleLerp(smoothHead,p.head,.08);
+    busMarker.setLngLat(p.pos);
+    busMarker.setRotation(smoothHead-90+90); // bus art faces right, so heading maps directly
+    camBearing=angleLerp(camBearing,smoothHead,.02);
+    map.jumpTo({center:p.pos,bearing:camBearing});
+    updateETA();
+    window.dispatchEvent(new CustomEvent('bus-tick',{detail:{odo,pos:p.pos,head:smoothHead}}));
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function updateETA(){
+  let remain=STOP_AT-(odo%TOTAL); if(remain<0) remain+=TOTAL;
+  const secs=Math.max(0,remain/SPEED), mins=Math.ceil(secs/60);
+  const big=document.getElementById('etaBig'), small=document.getElementById('etaSmall');
+  if(remain<40){big.textContent='Bus is arriving now!';small.textContent='Please head to the stop';}
+  else{big.textContent='Bus is '+mins+' minute'+(mins===1?'':'s')+' away';
+       small.textContent=Math.round(remain*3.28084)+' ft to your stop \u2022 Humble & Atascocita';}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SeeMyDriver Kids · Live bus tracking for daycares</title>
+<meta name="description" content="Parents watch the daycare bus live and get an alert the moment their child taps off at home. No app for parents. Free 30-day pilot.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm and confident, written for a daycare director who answers "where's the bus?" all afternoon.
+   IDEA: the yellow school bus: black-and-yellow stripes, rounded crayon type, stickers.
+   PICTURE: the live demo running inside a phone, with the bus, STOP arm and kids hopping off.
+   COLOUR and TYPE: school-bus yellow ground, black, cream; crayon red/blue/green accents. Fredoka + Nunito.
+   LAYOUT: nav, hero with phone, stripe, problem, features, how it works, pilot offer, FAQ, contact, footer. */
+:root{--y:#ffc61a;--y2:#ffde59;--k:#111;--cream:#fffaf0;--ink:#1f2433;--mut:#5c6070;--red:#ff5a5f;--blue:#3d8bff;--green:#2fc47e;--purple:#9b6bff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--cream);color:var(--ink);font:17px/1.6 Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance;color:var(--k)}
+h2{font-size:clamp(32px,4.6vw,50px)}
+h3{font-size:21px}
+p{margin:0}
+a{color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(5vw,18px)}
+.band{padding:clamp(56px,8vw,104px) 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:54px;padding:0 24px;border-radius:18px;font:900 16.5px Nunito,sans-serif;text-decoration:none;border:3px solid var(--k);box-shadow:0 5px 0 var(--k);cursor:pointer;transition:transform .08s}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--k)}
+.btn.k{background:var(--k);color:var(--y)}
+.btn.w{background:#fff;color:var(--k)}
+.btn.y{background:var(--y);color:var(--k)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:50;background:var(--k);border-bottom:4px solid var(--y)}
+.nav .wrap{display:flex;align-items:center;gap:12px;height:70px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none}
+.logo svg{width:46px;height:46px;flex:none}
+.logo b{font-family:Fredoka,sans-serif;font-weight:700;font-size:22px;color:#fff;white-space:nowrap}
+.logo b span{color:var(--y)}
+.kids{margin-left:3px}
+.kids i{font-style:normal}.kids i:nth-child(1){color:#ff6b6b}.kids i:nth-child(2){color:#4dabff}.kids i:nth-child(3){color:#3ddc97}.kids i:nth-child(4){color:#b388ff}
+.nav nav{margin-left:auto;display:flex;gap:22px;align-items:center}
+.nav nav a{color:#f3e7c4;text-decoration:none;font-weight:800;font-size:15px}
+.nav nav a:hover{color:var(--y)}
+.nav .btn{min-height:44px;padding:0 16px;font-size:14.5px;border-color:var(--y);box-shadow:none;background:var(--y);color:var(--k)}
+@media(max-width:860px){.nav nav a:not(.btn){display:none}}
+@media(max-width:400px){.logo b{font-size:19px}.nav .btn{padding:0 12px;font-size:13.5px}}
+.eyes .pupils{animation:look 7s ease-in-out infinite}
+.eyes .lid{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0);animation:blink 5s infinite}
+@keyframes look{0%,12%{transform:translate(0,0)}20%,34%{transform:translate(-3.5px,0)}44%,58%{transform:translate(3.5px,0)}66%,74%{transform:translate(1.5px,2.5px)}84%,100%{transform:translate(0,0)}}
+@keyframes blink{0%,88%{transform:scaleY(0)}90.5%{transform:scaleY(1)}93%{transform:scaleY(0)}95%{transform:scaleY(1)}97.5%,100%{transform:scaleY(0)}}
+
+/* hero */
+.hero{background:var(--y);position:relative;overflow:hidden;border-bottom:4px solid var(--k)}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 12% 20%,rgba(255,255,255,.45) 0 60px,transparent 61px),radial-gradient(circle at 88% 85%,rgba(255,255,255,.35) 0 90px,transparent 91px);pointer-events:none}
+.hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;align-items:center;padding-top:clamp(36px,5vw,64px);padding-bottom:clamp(40px,5vw,70px)}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}}
+.pill{display:inline-flex;align-items:center;gap:8px;background:var(--k);color:var(--y);font-weight:900;font-size:13px;padding:7px 14px;border-radius:99px}
+.hero h1{margin-top:18px;font-size:clamp(40px,6.2vw,72px);letter-spacing:-.01em}
+.hero h1 em{font-style:normal;background:#fff;border:3px solid var(--k);border-radius:16px;padding:0 10px;box-shadow:0 5px 0 var(--k);display:inline-block;transform:rotate(-1.5deg);margin-top:6px}
+.hero .lead{margin-top:20px;font-size:clamp(17px,1.7vw,20px);font-weight:700;color:#3b3000;max-width:56ch}
+.ctas{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px}
+.ticks{margin-top:18px;display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:900;font-size:14.5px;color:#3b3000}
+.phone{justify-self:center;width:min(360px,100%);aspect-ratio:9/18.5;background:var(--k);border-radius:46px;padding:12px;box-shadow:0 12px 0 rgba(0,0,0,.85),0 30px 60px rgba(0,0,0,.3);position:relative;transform:rotate(2deg)}
+.phone::before{content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);width:90px;height:22px;border-radius:99px;background:#000;z-index:2}
+.phone iframe{width:100%;height:100%;border:0;border-radius:36px;background:#bfe6ff;display:block}
+@media(max-width:900px){.phone{transform:none;width:min(340px,92vw)}}
+.sticker{position:absolute;z-index:3;font:700 15px Fredoka,sans-serif;background:#fff;border:3px solid var(--k);border-radius:16px;padding:8px 12px;box-shadow:0 4px 0 var(--k);white-space:nowrap}
+.sticker.a{left:-46px;top:22%;transform:rotate(-6deg)}
+.sticker.b{right:-40px;bottom:16%;transform:rotate(5deg);background:#c9f7df}
+@media(max-width:520px){.sticker.a{left:-6px}.sticker.b{right:-6px}}
+
+.stripe{height:22px;background:repeating-linear-gradient(-45deg,var(--k) 0 22px,var(--y) 22px 44px);border-bottom:4px solid var(--k)}
+
+/* problem */
+.prob{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:center}
+@media(max-width:860px){.prob{grid-template-columns:1fr}}
+.prob .lead{margin-top:16px;font-size:18px;color:var(--mut);font-weight:700}
+.calls{display:grid;gap:10px}
+.call{display:flex;align-items:center;gap:12px;background:#fff;border:3px solid var(--k);border-radius:20px;padding:13px 16px;box-shadow:0 5px 0 var(--k);font-weight:800}
+.call:nth-child(2){margin-left:24px}.call:nth-child(3){margin-left:48px}
+.call .ic{font-size:24px}
+.call small{display:block;color:var(--mut);font-weight:700;font-size:13px}
+.call.fix{background:#c9f7df}
+
+/* features */
+.head{max-width:760px;margin-bottom:clamp(28px,4vw,44px)}
+.head p{margin-top:14px;font-size:18px;color:var(--mut);font-weight:700}
+.feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+@media(max-width:980px){.feat{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.feat{grid-template-columns:1fr}}
+.card{background:#fff;border:3px solid var(--k);border-radius:24px;padding:24px 22px;box-shadow:0 6px 0 var(--k);display:grid;gap:10px;align-content:start}
+.card .ic{width:56px;height:56px;border-radius:18px;border:3px solid var(--k);display:grid;place-items:center;font-size:28px}
+.card p{color:var(--mut);font-weight:700;font-size:15.5px}
+.c1 .ic{background:var(--y)}.c2 .ic{background:#ffd3e0}.c3 .ic{background:#c7dcff}.c4 .ic{background:#c9f7df}.c5 .ic{background:#e6dbff}.c6 .ic{background:#ffe2c7}
+
+/* how */
+.how{background:var(--k);color:#fff}
+.how h2{color:#fff}
+.how .head p{color:#d8ccaa}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+@media(max-width:860px){.steps{grid-template-columns:1fr}}
+.steps li{background:#1d1d1f;border:3px solid var(--y);border-radius:24px;padding:24px 22px;display:grid;gap:10px}
+.steps .n{width:46px;height:46px;border-radius:50%;background:var(--y);color:var(--k);display:grid;place-items:center;font:700 22px Fredoka,sans-serif}
+.steps h3{color:#fff}
+.steps p{color:#cfc7b0;font-weight:700;font-size:15.5px}
+
+/* pilot */
+.pilot{background:var(--y);border-top:4px solid var(--k);border-bottom:4px solid var(--k)}
+.pbox{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:28px;align-items:center}
+@media(max-width:860px){.pbox{grid-template-columns:1fr}}
+.pbox ul{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px}
+.pbox li{display:flex;gap:10px;font-weight:800;font-size:16.5px;color:#2e2600}
+.pbox li::before{content:"✓";flex:none;width:26px;height:26px;border-radius:50%;background:var(--k);color:var(--y);display:grid;place-items:center;font-size:14px;font-weight:900}
+.ticket{background:#fff;border:3px solid var(--k);border-radius:26px;padding:26px;box-shadow:0 8px 0 var(--k);text-align:center;transform:rotate(-1.5deg)}
+.ticket big{display:block;font:700 64px/1 Fredoka,sans-serif;color:var(--k)}
+.ticket span{display:block;font-weight:900;color:var(--mut);margin:6px 0 18px}
+
+/* faq + contact */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,60px);align-items:start}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+details{background:#fff;border:3px solid var(--k);border-radius:18px;padding:0 18px;margin-bottom:12px;box-shadow:0 4px 0 var(--k)}
+summary{cursor:pointer;list-style:none;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;font:700 18px Fredoka,sans-serif;color:var(--k)}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:26px;line-height:1}
+details[open] summary::after{content:"–"}
+details p{padding:0 0 16px;color:var(--mut);font-weight:700;font-size:15.5px}
+form{background:#fff;border:3px solid var(--k);border-radius:24px;padding:24px;box-shadow:0 6px 0 var(--k);display:grid;gap:14px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:480px){.row{grid-template-columns:1fr}}
+label{display:grid;gap:6px;font-weight:900;font-size:14px;color:var(--k)}
+input,select,textarea{font:700 16px Nunito,sans-serif;color:var(--ink);background:var(--cream);border:2.5px solid #e2d6b3;border-radius:14px;min-height:52px;padding:0 14px;width:100%}
+textarea{min-height:96px;padding:12px 14px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--k);background:#fff}
+.err{color:#c62828;font-weight:800;font-size:14px;min-height:1em}
+.done{display:none;gap:12px}
+.done.show{display:grid}
+.done pre{white-space:pre-wrap;margin:0;font:700 14px/1.5 Nunito,sans-serif;background:var(--cream);border:2px dashed #e2d6b3;border-radius:14px;padding:12px}
+footer{background:var(--k);color:#cfc7b0;padding:34px 0 40px;font-weight:700;font-size:14px;border-top:4px solid var(--y)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+footer b{color:var(--y)}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.eyes .pupils,.eyes .lid{animation:none}}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="SeeMyDriver Kids home">
+      <svg class="eyes" viewBox="0 0 64 64" aria-hidden="true">
+        <defs><clipPath id="nL"><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5"/></clipPath><clipPath id="nR"><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5"/></clipPath></defs>
+        <rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/>
+        <g clip-path="url(#nL)"><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff"/><g class="pupils"><circle cx="22.5" cy="33" r="5.8" fill="#111"/><circle cx="24.6" cy="30.4" r="1.8" fill="#fff"/></g><rect class="lid" x="10" y="16" width="25" height="30" fill="#f5a300"/></g>
+        <g clip-path="url(#nR)"><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff"/><g class="pupils"><circle cx="41.5" cy="33" r="5.8" fill="#111"/><circle cx="43.6" cy="30.4" r="1.8" fill="#fff"/></g><rect class="lid" x="29" y="16" width="25" height="30" fill="#f5a300"/></g>
+        <ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="none" stroke="#111" stroke-width="2.4"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="none" stroke="#111" stroke-width="2.4"/>
+        <path d="M24 52 q8 5 16 0" stroke="#111" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      </svg>
+      <b>See<span>MyDriver</span><span class="kids"><i>K</i><i>i</i><i>d</i><i>s</i></span></b>
+    </a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#faq">Questions</a>
+      <a class="btn" href="#pilot">Free 30-day pilot</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="pill">🚌 For daycares &amp; after-school vans</span>
+        <h1>Parents watch the bus.<br><em>And see their kid step off.</em></h1>
+        <p class="lead">Every child taps on and off the bus with their own card. Their parent gets a live map of the bus and an alert the second their kid is home. No app for parents to download.</p>
+        <div class="ctas">
+          <a class="btn k" href="#pilot">Start a free 30-day pilot</a>
+          <a class="btn w" href="kids-demo.html" target="_blank" rel="noopener">▶ Open the full demo</a>
+        </div>
+        <div class="ticks"><span>✓ No app for parents</span><span>✓ Works on your driver's Android</span><span>✓ We bring the tap cards</span></div>
+      </div>
+      <div class="phone">
+        <span class="sticker a">🛑 STOP arm out</span>
+        <iframe src="kids-demo.html?embed=1" title="Live demo of the SeeMyDriver Kids parent screen" loading="lazy"></iframe>
+        <span class="sticker b">🏠 Mia is home!</span>
+      </div>
+    </div>
+  </section>
+  <div class="stripe"></div>
+
+  <section class="band">
+    <div class="wrap prob">
+      <div>
+        <h2>The 4:00 PM phone rush, gone.</h2>
+        <p class="lead">Every afternoon the front desk turns into a call center. Parents just want to know their child is safe and when to be outside. Give them the answer on their own phone, before they ever have to call.</p>
+      </div>
+      <div class="calls" aria-hidden="true">
+        <div class="call"><span class="ic">📞</span><div>"Where's the bus?"<small>3:52 PM · front desk</small></div></div>
+        <div class="call"><span class="ic">📞</span><div>"Did Jayden get on?"<small>3:58 PM · front desk</small></div></div>
+        <div class="call fix"><span class="ic">💛</span><div>"Mia is home! Tapped off 3:42 PM"<small>Sent to Mia's mom automatically</small></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="features" style="padding-top:0">
+    <div class="wrap">
+      <div class="head">
+        <h2>Everything a parent wants to see</h2>
+        <p>Built for small daycares and van routes, set up for you, and simple enough for any driver.</p>
+      </div>
+      <div class="feat">
+        <article class="card c1"><span class="ic">🚌</span><h3>Live bus on a 3D map</h3><p>Parents watch the bus drive the real streets, with a real arrival time and how many stops are left.</p></article>
+        <article class="card c2"><span class="ic">⭐</span><h3>Tap on, tap off</h3><p>Each child has their own card. One tap on the driver's phone logs who got on and off, and when.</p></article>
+        <article class="card c3"><span class="ic">🔔</span><h3>Alerts that matter</h3><p>"On the bus." "2 stops away." "Home, tapped off at 3:42." Parents know exactly when to step outside.</p></article>
+        <article class="card c4"><span class="ic">🔒</span><h3>Only their own child</h3><p>Each parent's link shows their child's stops and taps. Never other kids' names or homes.</p></article>
+        <article class="card c5"><span class="ic">⏰</span><h3>"Running late" in one tap</h3><p>Traffic or a slow pickup? One button lets every parent on the route know, so nobody has to call.</p></article>
+        <article class="card c6"><span class="ic">📲</span><h3>Nothing to install</h3><p>Parents get a text link that opens on any phone. Your driver uses SeeMyDriver on their own Android.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band how" id="how">
+    <div class="wrap">
+      <div class="head"><h2>Up and running in a day</h2><p>We do the setup. You just hand out the cards.</p></div>
+      <ol class="steps">
+        <li><span class="n">1</span><h3>We set you up</h3><p>Your daycare's name and colors, your bus routes, and a ready-to-go tap card for every child.</p></li>
+        <li><span class="n">2</span><h3>The driver starts the route</h3><p>They open SeeMyDriver on their Android phone and hit Start. Kids tap their cards getting on and off.</p></li>
+        <li><span class="n">3</span><h3>Parents watch and relax</h3><p>Each parent gets their link, watches the bus, and gets an alert the moment their child is home.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band pilot" id="pilot">
+    <div class="wrap pbox">
+      <div>
+        <h2>Try it free for 30 days</h2>
+        <ul>
+          <li>We set up your daycare and your routes</li>
+          <li>We bring a tap card for every child on the bus</li>
+          <li>Use your driver's own Android phone, no new hardware</li>
+          <li>Pay only if you love it after 30 days</li>
+        </ul>
+      </div>
+      <div class="ticket"><big>$0</big><span>for your first 30 days</span><a class="btn k" href="#contact" style="width:100%">Book my free pilot</a></div>
+    </div>
+  </section>
+
+  <section class="band" id="faq">
+    <div class="wrap two">
+      <div>
+        <h2 style="margin-bottom:22px">Questions</h2>
+        <details><summary>Do parents need to download an app?</summary><p>No. Parents get a text with a link. It opens right in their phone's browser, on iPhone or Android.</p></details>
+        <details><summary>What does the driver need?</summary><p>An Android phone with SeeMyDriver on it. Most drivers already have one. Kids tap their card on the phone getting on and off.</p></details>
+        <details><summary>Can parents see other children?</summary><p>No. Each parent's link only shows their own child's stops and taps.</p></details>
+        <details><summary>What if a child forgets their card?</summary><p>The driver can mark them on or off by hand in the app, so the parent still gets their alert.</p></details>
+        <details><summary>How much does it cost after the pilot?</summary><p>It depends on how many buses you run. Book a pilot and we'll give you a simple monthly price, with no contract.</p></details>
+      </div>
+      <div id="contact">
+        <h2 style="margin-bottom:22px">Book your free pilot</h2>
+        <form id="f" novalidate>
+          <label>Daycare name<input id="dc" autocomplete="organization" required></label>
+          <div class="row">
+            <label>Your name<input id="nm" autocomplete="name" required></label>
+            <label>Phone<input id="ph" type="tel" inputmode="tel" autocomplete="tel" required></label>
+          </div>
+          <div class="row">
+            <label>City<input id="ct" placeholder="Humble, TX"></label>
+            <label>Buses or vans<select id="bs"><option>1</option><option>2</option><option>3–5</option><option>6+</option></select></label>
+          </div>
+          <label>Anything we should know<textarea id="nt" placeholder="Pickup times, how many kids ride…"></textarea></label>
+          <p class="err" id="er" aria-live="polite"></p>
+          <button class="btn k" type="submit">Book my free pilot 🚌</button>
+          <div class="done" id="dn">
+            <h3>Almost done!</h3>
+            <p id="dmsg" style="font-weight:700;color:var(--mut)"></p>
+            <pre id="dtx"></pre>
+            <div style="display:flex;flex-wrap:wrap;gap:10px">
+              <a class="btn y" id="sms" href="#contact" hidden>💬 Text it to us</a>
+              <a class="btn y" id="mail" href="#contact" hidden>✉️ Email it to us</a>
+              <button class="btn w" type="button" id="cp">Copy</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span><b>SeeMyDriver Kids</b> · Live bus tracking for daycares</span>
+    <span>Powered by <b>SeeMyDriver</b> · © 2026</span>
+  </div>
+</footer>
+
+<script>
+{
+  /* ===== EDIT THESE ===== */
+  const CONTACT = { phone: '', email: '' };   // e.g. phone: '8325551234', email: 'hello@seemydriver.com'
+
+  const $ = (id) => document.getElementById(id);
+  let text = '';
+  $('f').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = (id) => $(id).value.trim();
+    if (!v('dc') || !v('nm') || !v('ph')) { $('er').textContent = 'Please add your daycare, your name and a phone number.'; return; }
+    $('er').textContent = '';
+    text = 'SeeMyDriver Kids pilot request\nDaycare: ' + v('dc') + '\nName: ' + v('nm') + '\nPhone: ' + v('ph') + (v('ct') ? '\nCity: ' + v('ct') : '') + '\nBuses/vans: ' + v('bs') + (v('nt') ? '\nNotes: ' + v('nt') : '');
+    $('dtx').textContent = text;
+    const ph = CONTACT.phone.replace(/[^\d+]/g, '');
+    if (ph) { $('sms').hidden = false; $('sms').href = 'sms:' + ph + '?&body=' + encodeURIComponent(text); }
+    if (CONTACT.email) { $('mail').hidden = false; $('mail').href = 'mailto:' + CONTACT.email + '?subject=' + encodeURIComponent('SeeMyDriver Kids pilot') + '&body=' + encodeURIComponent(text); }
+    $('dmsg').textContent = (ph || CONTACT.email) ? 'Send this to us and we\'ll call you back to set up your pilot.' : 'Copy this and send it to us.';
+    $('dn').classList.add('show');
+    $('dn').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  $('cp').addEventListener('click', async (e) => { try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch (_) { e.target.textContent = 'Select the text to copy'; } });
+}
+</script>
+</body>
+</html>

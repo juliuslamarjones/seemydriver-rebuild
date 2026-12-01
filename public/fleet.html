@@ -1,485 +1,1061 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SeeMyDriver - Dispatcher Control Center</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-</head>
-<body class="bg-black text-white min-h-screen flex flex-col justify-between overflow-x-hidden selection:bg-yellow-400 selection:text-black">
-
-    <div id="login-view" class="fixed inset-0 bg-black z-50 flex flex-col items-center justify-center p-4">
-        <div class="w-full max-w-sm bg-neutral-950 border border-neutral-900 p-6 rounded-3xl shadow-2xl flex flex-col gap-4">
-            <div class="text-center">
-                <span class="text-2xl font-black tracking-tight text-white">See<span class="text-yellow-400">My</span>Driver</span>
-                <p class="text-xs text-neutral-400 mt-1">Dispatcher Control Center Sign In</p>
-            </div>
-            
-            <form id="login-form" class="flex flex-col gap-3 mt-2">
-                <div class="flex flex-col gap-1">
-                    <label class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Email or Username</label>
-                    <input type="text" id="login-email" autocomplete="off" required placeholder="admin@seemydriver.com" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-yellow-400" value="juliuslamarjones@gmail.com">
-                </div>
-                <div class="flex flex-col gap-1">
-                    <label class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Password</label>
-                    <div class="relative">
-                        <input type="password" id="login-pass" autocomplete="new-password" required placeholder="••••••••" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-yellow-400 pr-12">
-                        <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-yellow-400 transition text-[10px] font-bold uppercase tracking-wider focus:outline-none">
-                            <span id="toggleText">Show</span>
-                        </button>
-                    </div>
-                </div>
-                <button type="submit" class="w-full bg-yellow-400 hover:bg-yellow-300 active:scale-95 text-black font-black text-xs py-3 rounded-xl transition shadow-lg shadow-yellow-400/20 mt-2 cursor-pointer">
-                    Sign In to Dispatch →
-                </button>
-            </form>
-            
-            <div class="text-center mt-2">
-                <a href="index.html" class="text-[11px] text-neutral-500 hover:text-neutral-300 transition">← Back to Home</a>
-            </div>
-        </div>
-    </div>
-
-    <div id="dashboard-view" class="hidden flex-1 flex flex-col justify-between">
-        
-        <header class="w-full max-w-6xl mx-auto px-4 py-3 flex items-center justify-between border-b border-neutral-900">
-            <div class="flex items-center gap-2">
-                <a href="index.html" class="text-xl font-black tracking-tight text-white">See<span class="text-yellow-400">My</span>Driver</a>
-                <span class="hidden sm:inline-block bg-neutral-900 border border-neutral-800 text-[10px] font-bold text-yellow-400 px-2.5 py-1 rounded-lg uppercase tracking-wider">
-                    Company: MY25DOLLARMAJIC
-                </span>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 bg-neutral-900 border border-neutral-800 text-xs px-3 py-1.5 rounded-xl text-neutral-300">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Dispatcher Control Center
-                </span>
-                <button onclick="handleLogout()" class="bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-red-400 font-bold text-xs px-3 py-1.5 rounded-xl transition cursor-pointer">
-                    Sign Out
-                </button>
-            </div>
-        </header>
-
-        <main class="w-full max-w-6xl mx-auto p-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            
-            <div class="lg:col-span-5 flex flex-col gap-4">
-                
-                <div class="bg-neutral-950 border border-neutral-900 p-4 rounded-3xl shadow-xl flex flex-col gap-3">
-                    <div class="flex items-center gap-2 text-yellow-400 text-xs font-black">
-                        <span>🚀</span> Dispatch New Driver
-                    </div>
-                    
-                    <div class="grid grid-cols-2 gap-2">
-                        <div class="flex flex-col gap-1">
-                            <label class="text-[10px] font-bold text-neutral-400 uppercase">Driver Name</label>
-                            <input type="text" id="driver-name" autocomplete="off" placeholder="e.g. Julius" class="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
-                        </div>
-                        <div class="flex flex-col gap-1">
-                            <label class="text-[10px] font-bold text-neutral-400 uppercase">Driver Phone</label>
-                            <input type="text" id="driver-phone" autocomplete="off" placeholder="e.g. 832-303-2121" class="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2">
-                        <div class="flex flex-col gap-1">
-                            <label class="text-[10px] font-bold text-neutral-400 uppercase">Client Name</label>
-                            <input type="text" id="client-name" autocomplete="off" placeholder="e.g. John Doe" class="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
-                        </div>
-                        <div class="flex flex-col gap-1">
-                            <label class="text-[10px] font-bold text-neutral-400 uppercase">Client Phone</label>
-                            <input type="text" id="client-phone" autocomplete="off" placeholder="e.g. 555-981-4321" class="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
-                        </div>
-                    </div>
-
-                    <div class="flex flex-col gap-1">
-                        <div class="flex items-center justify-between">
-                            <label class="text-[10px] font-bold text-yellow-400 uppercase">Driver Starting Address (<span class="text-white">➤ Arrow</span>)</label>
-                            <button type="button" onclick="useMyGPSLocation()" class="text-[10px] text-yellow-400 hover:text-yellow-300 font-bold underline cursor-pointer">
-                                📍 Use My GPS Location
-                            </button>
-                        </div>
-                        <input type="text" id="driver-address" autocomplete="off" placeholder="e.g. Enter address or click Use My GPS" class="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
-                    </div>
-
-                    <div class="flex flex-col gap-1">
-                        <label class="text-[10px] font-bold text-yellow-400 uppercase">Client Destination Address (<span class="text-white">📍 Pin</span>)</label>
-                        <input type="text" id="destination-address" autocomplete="off" placeholder="e.g. 3400 Main St, Houston, TX" class="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
-                    </div>
-
-                    <button onclick="launchBroadcast()" id="launch-btn" class="w-full bg-yellow-400 hover:bg-yellow-300 active:scale-95 text-black font-black text-xs py-3 rounded-xl transition shadow-md cursor-pointer mt-1">
-                        ⚡ Launch Automated Broadcast
-                    </button>
-                </div>
-
-                <div class="bg-neutral-950 border border-neutral-900 p-4 rounded-3xl shadow-xl flex flex-col gap-3">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <span class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Active Drivers in Field</span>
-                            <h3 class="text-sm font-black text-white">Fleet Live List</h3>
-                        </div>
-                        <span id="active-count-badge" class="bg-yellow-400 text-black font-black text-xs px-3 py-1.5 rounded-xl">0 Active</span>
-                    </div>
-                    <div id="drivers-list-container" class="flex flex-col gap-2 max-h-48 overflow-y-auto">
-                        </div>
-                </div>
-
-            </div>
-
-            <div class="lg:col-span-7 bg-neutral-950 border border-neutral-900 p-3 rounded-3xl shadow-xl flex flex-col gap-2">
-                <div class="flex items-center justify-between px-1">
-                    <span class="text-xs font-bold text-neutral-300 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Live Multi-Tenant Map Feed
-                    </span>
-                    <span class="text-[10px] text-neutral-500 font-mono">Local Storage Persistence Active</span>
-                </div>
-                
-                <div id="map" class="w-full h-[400px] lg:h-[480px] rounded-2xl border border-neutral-900 z-10"></div>
-            </div>
-
-        </main>
-
-        <footer class="w-full max-w-6xl mx-auto px-4 py-3 text-center text-[10px] text-neutral-600 border-t border-neutral-900">
-            &copy; 2026 SeeMyDriver. Powered by Quick Tap Solutions.
-        </footer>
-
-    </div>
-
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <title>SeeMyDriver Fleet | Command Center</title>
     
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
     <script>
-        let activeDrivers = [];
-        try {
-            const savedDrivers = localStorage.getItem('smd_active_drivers');
-            if (savedDrivers) {
-                activeDrivers = JSON.parse(savedDrivers);
-            }
-        } catch (e) {
-            console.error("Error loading active drivers from storage:", e);
-            activeDrivers = [];
-        }
-
-        let map = null;
-        let mapInitialized = false;
-        let currentGPSLat = null;
-        let currentGPSLng = null;
-
-        document.addEventListener("DOMContentLoaded", function() {
-            const loginForm = document.getElementById('login-form');
-            if (loginForm) {
-                loginForm.addEventListener('submit', function(e) {
-                    e.preventDefault();
-                    localStorage.setItem('smd_logged_in', 'true');
-                    showDashboard();
-                });
-            }
-
-            const isLoggedIn = localStorage.getItem('smd_logged_in');
-            if (isLoggedIn === 'true') {
-                showDashboard();
-            } else {
-                showLogin();
-            }
-            renderDriversList();
-        });
-
-        function saveDriversToStorage() {
-            try {
-                localStorage.setItem('smd_active_drivers', JSON.stringify(activeDrivers));
-            } catch (e) {
-                console.error("Error saving active drivers to storage:", e);
-            }
-        }
-
-        function togglePasswordVisibility() {
-            const passwordInput = document.getElementById('login-pass');
-            const toggleText = document.getElementById('toggleText');
-            if (passwordInput.type === 'password') {
-                passwordInput.type = 'text';
-                toggleText.innerText = 'Hide';
-            } else {
-                passwordInput.type = 'password';
-                toggleText.innerText = 'Show';
-            }
-        }
-
-        function handleLogout() {
-            localStorage.removeItem('smd_logged_in');
-            showLogin();
-        }
-
-        function showLogin() {
-            document.getElementById('login-view').classList.remove('hidden');
-            document.getElementById('dashboard-view').classList.add('hidden');
-        }
-
-        function showDashboard() {
-            document.getElementById('login-view').classList.add('hidden');
-            document.getElementById('dashboard-view').classList.remove('hidden');
-            setTimeout(() => {
-                initMap();
-                updateMapMarkers();
-            }, 100);
-        }
-
-        function initMap() {
-            if (mapInitialized) return;
-            mapInitialized = true;
-
-            map = L.map('map').setView([29.9983, -95.2622], 13);
-
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(map);
-
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    (position) => {
-                        currentGPSLat = position.coords.latitude;
-                        currentGPSLng = position.coords.longitude;
-                        if (activeDrivers.length === 0) {
-                            map.setView([currentGPSLat, currentGPSLng], 14);
-                        }
-                    },
-                    (error) => {
-                        console.log("GPS location access not granted or unavailable.");
-                    },
-                    { enableHighAccuracy: true }
-                );
-            }
-
-            updateMapMarkers();
-        }
-
-        function useMyGPSLocation() {
-            if (!navigator.geolocation) {
-                alert("Geolocation is not supported by your browser");
-                return;
-            }
-
-            const addressInput = document.getElementById('driver-address');
-            addressInput.value = "Fetching your GPS location...";
-
-            navigator.geolocation.getCurrentPosition(
-                async (position) => {
-                    currentGPSLat = position.coords.latitude;
-                    currentGPSLng = position.coords.longitude;
-
-                    if (map) map.setView([currentGPSLat, currentGPSLng], 15);
-
-                    try {
-                        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${currentGPSLat}&lon=${currentGPSLng}`);
-                        const data = await res.json();
-                        if (data && data.display_name) {
-                            addressInput.value = data.display_name;
-                        } else {
-                            addressInput.value = `${currentGPSLat.toFixed(4)}, ${currentGPSLng.toFixed(4)}`;
-                        }
-                    } catch (err) {
-                        addressInput.value = `${currentGPSLat.toFixed(4)}, ${currentGPSLng.toFixed(4)}`;
-                    }
-                },
-                (error) => {
-                    alert("Unable to retrieve your location. Please check browser permissions.");
-                    addressInput.value = "";
-                },
-                { enableHighAccuracy: true }
-            );
-        }
-
-        let markers = [];
-        function updateMapMarkers() {
-            if (!map) return;
-
-            markers.forEach(m => map.removeLayer(m));
-            markers = [];
-
-            const driverArrowIcon = L.divIcon({
-                className: 'driver-arrow-marker',
-                html: `<div style="background: #eab308; color: black; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: black; box-shadow: 0 4px 10px rgba(0,0,0,0.5); border: 2px solid white; transform: rotate(45deg);">➤</div>`,
-                iconSize: [34, 34],
-                iconAnchor: [17, 17]
-            });
-
-            const destPinIcon = L.divIcon({
-                className: 'dest-pin-marker',
-                html: `<div style="font-size: 26px; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.5));">📍</div>`,
-                iconSize: [30, 30],
-                iconAnchor: [15, 30]
-            });
-
-            activeDrivers.forEach(driver => {
-                const driverMarker = L.marker([driver.lat, driver.lng], { icon: driverArrowIcon }).addTo(map)
-                    .bindPopup(`<b>🚗 Driver (${driver.name})</b><br>Start: ${driver.driverAddress}<br>Phone: ${driver.phone}<br>Status: ${driver.status}`);
-                markers.push(driverMarker);
-
-                if (driver.destLat && driver.destLng) {
-                    const destMarker = L.marker([driver.destLat, driver.destLng], { icon: destPinIcon }).addTo(map)
-                        .bindPopup(`<b>📍 Destination</b><br>${driver.destination}<br>Client: ${driver.clientName || 'Customer'}`);
-                    markers.push(destMarker);
-
-                    const routeLine = L.polyline([
-                        [driver.lat, driver.lng],
-                        [driver.destLat, driver.destLng]
-                    ], { color: '#3b82f6', weight: 4, opacity: 0.8, dashArray: '6, 6' }).addTo(map);
-                    markers.push(routeLine);
-                }
-            });
-        }
-
-        function renderDriversList() {
-            const container = document.getElementById('drivers-list-container');
-            const badge = document.getElementById('active-count-badge');
-            
-            badge.innerText = `${activeDrivers.length} Active`;
-            container.innerHTML = '';
-
-            if (activeDrivers.length === 0) {
-                container.innerHTML = `<p class="text-[11px] text-neutral-500 text-center py-3">No active drivers saved. Dispatch a driver above to begin.</p>`;
-                return;
-            }
-
-            activeDrivers.forEach((driver) => {
-                const item = document.createElement('div');
-                item.className = "flex items-center justify-between bg-neutral-900 border border-neutral-800 p-2.5 rounded-xl gap-2";
-                item.innerHTML = `
-                    <div class="flex items-center gap-2 overflow-hidden">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                        <div class="truncate">
-                            <p class="text-xs font-bold text-white truncate">${driver.name} <span class="text-[10px] text-neutral-400 font-normal">(${driver.phone})</span></p>
-                            <p class="text-[10px] text-yellow-400 truncate">Dest: ${driver.destination || 'Houston, TX'}</p>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                        <button onclick="locateDriver(${driver.id})" class="bg-neutral-800 hover:bg-neutral-700 text-yellow-400 font-bold text-[10px] px-2 py-1.5 rounded-lg transition cursor-pointer border border-neutral-700 shadow-sm" title="Locate on Map">
-                            📍 Locate
-                        </button>
-                        <button onclick="copyCustomerLink('${driver.name}', '${encodeURIComponent(driver.destination || '')}')" class="bg-yellow-400 hover:bg-yellow-300 text-black font-black text-[10px] px-2 py-1.5 rounded-lg transition cursor-pointer shadow-sm">
-                            📋 Copy
-                        </button>
-                        <button onclick="removeDriver(${driver.id})" class="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 p-1.5 rounded-lg transition cursor-pointer flex items-center justify-center" title="Remove Driver">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                        </button>
-                    </div>
-                `;
-                container.appendChild(item);
-            });
-        }
-
-        function locateDriver(id) {
-            const driver = activeDrivers.find(d => d.id === id);
-            if (!driver || !map) return;
-
-            const bounds = L.latLngBounds(
-                [driver.lat, driver.lng],
-                [driver.destLat, driver.destLng]
-            );
-            map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
-        }
-
-        async function launchBroadcast() {
-            const nameInput = document.getElementById('driver-name');
-            const phoneInput = document.getElementById('driver-phone');
-            const clientInput = document.getElementById('client-name');
-            const clientPhoneInput = document.getElementById('client-phone');
-            const driverAddrInput = document.getElementById('driver-address');
-            const destAddrInput = document.getElementById('destination-address');
-            const launchBtn = document.getElementById('launch-btn');
-
-            const driverName = nameInput.value.trim();
-            const driverPhone = phoneInput.value.trim();
-            const clientName = clientInput.value.trim();
-            const driverAddress = driverAddrInput.value.trim();
-            const destination = destAddrInput.value.trim();
-
-            if(!driverName) {
-                alert('Please enter a driver name.');
-                return;
-            }
-
-            launchBtn.innerText = '📍 Mapping locations...';
-            launchBtn.disabled = true;
-
-            let driverLat = currentGPSLat || 29.9983;
-            let driverLng = currentGPSLng || -95.2622;
-            let destLat = 29.7604;
-            let destLng = -95.3698;
-
-            if (driverAddress && !driverAddress.includes("Fetching")) {
-                try {
-                    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(driverAddress)}`);
-                    const data = await res.json();
-                    if (data && data.length > 0) {
-                        driverLat = parseFloat(data[0].lat);
-                        driverLng = parseFloat(data[0].lon);
-                    }
-                } catch (err) {
-                    console.log('Driver geocoding error.');
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: { amber: { 400: '#fbbf24', 500: '#f59e0b' } }
                 }
             }
-
-            if (destination) {
-                try {
-                    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(destination)}`);
-                    const data = await res.json();
-                    if (data && data.length > 0) {
-                        destLat = parseFloat(data[0].lat);
-                        destLng = parseFloat(data[0].lon);
-                    }
-                } catch (err) {
-                    console.log('Destination geocoding error.');
-                }
-            }
-
-            const newDriver = {
-                id: Date.now(),
-                name: driverName,
-                phone: driverPhone || '555-000-0000',
-                clientName: clientName || 'Customer',
-                driverAddress: driverAddress || 'Current Location',
-                destination: destination || '3400 Main St, Houston, TX',
-                lat: driverLat,
-                lng: driverLng,
-                destLat: destLat,
-                destLng: destLng,
-                status: 'En route to destination'
-            };
-
-            activeDrivers.push(newDriver);
-            saveDriversToStorage();
-            renderDriversList();
-            updateMapMarkers();
-            locateDriver(newDriver.id);
-
-            nameInput.value = '';
-            phoneInput.value = '';
-            clientInput.value = '';
-            clientPhoneInput.value = '';
-            driverAddrInput.value = '';
-            destAddrInput.value = '';
-            currentGPSLat = null;
-            currentGPSLng = null;
-            launchBtn.innerText = '⚡ Launch Automated Broadcast';
-            launchBtn.disabled = false;
-        }
-
-        function copyCustomerLink(driverName, destination) {
-            const trackingUrl = `https://seemydriver.com/track.html?driver=${encodeURIComponent(driverName)}&dest=${destination}`;
-            navigator.clipboard.writeText(trackingUrl).then(() => {
-                alert(`Customer tracking link for ${driverName} copied to clipboard!`);
-            }).catch(err => {
-                prompt("Copy this customer tracking link:", trackingUrl);
-            });
-        }
-
-        function removeDriver(id) {
-            activeDrivers = activeDrivers.filter(d => d.id !== id);
-            saveDriversToStorage();
-            renderDriversList();
-            updateMapMarkers();
         }
     </script>
+
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+    <script src="/js/smd-city3d.js?v=83"></script>
+
+    <style>
+        .maplibregl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; padding: 14px !important; }
+        .maplibregl-popup-tip { border-top-color: #12141c !important; }
+        .maplibregl-ctrl-group { background: #000 !important; border: 1px solid #262626 !important; border-radius: 12px !important; overflow: hidden; }
+        .maplibregl-ctrl-group button { background-color: #000 !important; }
+        .maplibregl-ctrl-icon { filter: brightness(0) saturate(100%) invert(84%) sepia(49%) saturate(543%) hue-rotate(358deg) brightness(102%) contrast(102%) !important; }
+        .maplibregl-ctrl-attrib { font-size: 9px !important; background: rgba(0,0,0,.45) !important; color: #cbd5e1 !important; }
+        .maplibregl-ctrl-attrib a { color: #cbd5e1 !important; }
+        /* driver name tags: the outer box is moved by the map every frame, so it must never animate */
+        .smd-ftag-box { pointer-events: auto; }
+        .smd-ftag { display: flex; align-items: center; gap: 5px; font: 900 11px/1 system-ui, sans-serif; color: #000; padding: 4px 8px 4px 5px; border-radius: 8px; border: 1.5px solid #000; white-space: nowrap; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,.55); transform-origin: 50% 100%; }
+        .smd-ftag i { font-style: normal; background: #000; border-radius: 5px; padding: 2px 5px; }
+        .smd-ftag.sel { transform: scale(1.18); box-shadow: 0 0 0 3px #fff, 0 6px 16px rgba(0,0,0,.6); }
+        .mapboxgl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; padding: 14px !important; }
+        .pro-vehicle-marker { background: transparent !important; border: none !important; cursor: pointer; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f1117; }
+        ::-webkit-scrollbar-thumb { background: #262626; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-black text-white h-screen w-screen overflow-hidden flex flex-col font-sans selection:bg-amber-400 selection:text-black antialiased">
+
+    <header class="w-full border-b border-neutral-900 bg-black/90 backdrop-blur-md z-50 px-4 sm:px-8 py-3.5 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-3 cursor-pointer">
+            <div class="w-11 h-11 bg-amber-400 rounded-2xl flex items-center justify-center shadow-[0_0_25px_rgba(251,191,36,0.5)] shrink-0 overflow-hidden">
+                <span class="text-black font-black text-xl">👀</span>
+            </div>
+            <span class="font-black tracking-tight text-xl sm:text-2xl text-white">See<span class="text-amber-400">MyDriver</span> <span class="text-[10px] px-2.5 py-1 rounded-full bg-amber-400/10 text-amber-300 border border-amber-400/20 ml-1.5 font-mono whitespace-nowrap">FLEET COMMAND</span></span>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+            <a href="index.html" class="text-xs font-black text-amber-400 hover:text-black bg-amber-400/10 hover:bg-amber-400 px-3.5 py-2 rounded-xl border border-amber-400/40 transition whitespace-nowrap">&times; Close Fleet</a>
+            <span id="connection-status" class="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20 hidden sm:flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Firebase Live
+            </span>
+        </div>
+    </header>
+
+    <div class="flex-1 flex flex-col md:flex-row relative overflow-hidden">
+        
+        <aside class="w-full md:w-96 bg-[#0f1117] border-b md:border-b-0 md:border-r border-neutral-900 flex flex-col z-20 shrink-0 h-[50%] md:h-full overflow-y-auto">
+            <div class="p-4 border-b border-neutral-900 flex flex-col gap-3 bg-black/40">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-black uppercase tracking-wider text-neutral-400">Active Fleet Roster</span>
+                    <span id="driver-count" class="text-xs bg-neutral-900 text-amber-400 px-3 py-1 rounded-full font-mono border border-neutral-800">0 Active</span>
+                </div>
+                <div class="relative">
+                    <input type="text" id="fleet-search" oninput="filterRoster()" placeholder="Search drivers or destinations..." class="w-full bg-neutral-900/90 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400/50 font-mono transition-all">
+                </div>
+            </div>
+
+            <div class="p-4 border-b border-neutral-900 bg-[#12141c]/60 flex flex-col gap-3 font-mono text-xs">
+                <div class="font-black text-white text-xs flex items-center gap-2">🚀 NEW JOB DISPATCH CONTROL</div>
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="text-neutral-400 block mb-1 text-[10px]">DRIVER NAME *</label>
+                        <input type="text" id="modal-driver-name" placeholder="e.g. Marcus" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
+                    </div>
+                    <div>
+                        <label class="text-neutral-400 block mb-1 text-[10px]">DRIVER PHONE</label>
+                        <input type="tel" id="modal-driver-phone" placeholder="8329025417" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="text-neutral-400 block mb-1 text-[10px]">CUSTOMER NAME</label>
+                        <input type="text" id="modal-cust-name" placeholder="John Smith" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
+                    </div>
+                    <div>
+                        <label class="text-neutral-400 block mb-1 text-[10px]">CUSTOMER PHONE</label>
+                        <input type="tel" id="modal-cust-phone" placeholder="555-0142" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
+                    </div>
+                </div>
+
+                <div class="relative">
+                    <label class="text-neutral-400 block mb-1 text-[10px]">DESTINATION ADDRESS *</label>
+                    <input type="text" id="modal-dest-address" oninput="window.handleAddressInput(this.value)" autocomplete="off" placeholder="Start typing address..." class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-2 text-white text-xs focus:outline-none focus:border-amber-400">
+                    <div id="address-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-[#161923] border border-neutral-800 rounded-xl shadow-2xl z-[99999] max-h-48 overflow-y-auto"></div>
+                </div>
+
+                <input type="hidden" id="modal-lat" value="29.9731">
+                <input type="hidden" id="modal-lng" value="-95.2831">
+
+                <button onclick="submitManualDispatch(true)" class="w-full bg-neutral-800 hover:bg-neutral-700 text-amber-400 font-black text-xs py-3 rounded-xl border border-neutral-700 transition-all cursor-pointer mt-3">📱 Text Driver & Deploy</button>
+                <button onclick="submitManualDispatch(false)" class="w-full bg-amber-400 hover:bg-amber-500 text-black font-black text-xs py-2.5 rounded-xl transition-all shadow-md cursor-pointer">Deploy Only 🚀</button>
+            </div>
+
+            <div id="driver-list" class="flex-1 min-h-[220px] max-h-[45vh] md:max-h-none overflow-y-auto p-3.5 space-y-2.5">
+                <div class="text-xs text-neutral-500 text-center py-8 font-mono">Listening for active broadcasts...</div>
+            </div>
+
+            <div class="px-3.5 py-2.5 border-t border-neutral-900 bg-black/50 flex items-center justify-between gap-2 font-mono text-[11px] shrink-0">
+                <button onclick="resetFleetView()" class="flex-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white font-bold py-2 px-2.5 rounded-lg border border-neutral-800 transition cursor-pointer truncate">&#8634; Overview</button>
+                <button onclick="purgeAllBroadcasts()" class="bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 font-bold py-2 px-2.5 rounded-lg border border-red-500/20 transition cursor-pointer shrink-0">&#128465;&#65039; Purge All</button>
+            </div>
+        </aside>
+
+        <main class="flex-1 relative bg-neutral-200 h-[50%] min-h-[280px] md:h-full">
+            <div id="map" class="absolute inset-0 w-full h-full z-0"></div>
+            <div class="absolute bottom-4 left-3 right-3 z-20 flex flex-wrap items-center gap-2 font-mono text-xs pointer-events-auto">
+                <button id="fleet-recenter-btn" onclick="recenterFleetMap()" class="bg-[#12141c]/95 hover:bg-neutral-800 text-white font-bold px-3.5 py-2 rounded-xl border border-neutral-700 shadow-lg cursor-pointer transition">Re-Center</button>
+                <button id="fleet-fit-both-btn" onclick="fitBothFleetAndDest()" class="bg-amber-400 hover:bg-amber-300 text-black font-black px-3.5 py-2 rounded-xl shadow-lg cursor-pointer transition">Fit Both</button>
+                <button id="fleet-overview-btn" onclick="resetFleetView()" class="bg-[#12141c]/95 hover:bg-neutral-800 text-neutral-200 font-bold px-3.5 py-2 rounded-xl border border-neutral-700 shadow-lg cursor-pointer transition">Overview</button>
+                <button id="fleet-3d-btn" type="button" onclick="toggleFleet3D()" class="bg-[#12141c]/95 hover:bg-neutral-800 text-amber-400 font-bold px-3.5 py-2 rounded-xl border border-amber-400/40 shadow-lg cursor-pointer transition">3D: ON</button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const firebaseConfig = { apiKey: "AIzaSyAfT3ZCE8DEmjsf4FLIqDgdYIQL1woIJOI", authDomain: "seemydriver-prod.firebaseapp.com", databaseURL: "https://seemydriver-prod-default-rtdb.firebaseio.com", projectId: "seemydriver-prod", storageBucket: "seemydriver-prod.firebasestorage.app", messagingSenderId: "16366013329", appId: "1:16366013329:web:7e993e6ee37f940a04a064" };
+        if (typeof firebase !== 'undefined' && !firebase.apps.length) { firebase.initializeApp(firebaseConfig); }
+        if (typeof firebase !== 'undefined' && typeof window.db === 'undefined') { window.db = firebase.database(); }
+        const DEV_BYPASS_MODE = true;
+        let map = null;
+        function getActiveAccountScope() {
+            try {
+                const email = (localStorage.getItem('smd_user_email') || '').trim().toLowerCase();
+                if (email) return 'email_' + email.replace(/[^a-z0-9]+/g, '_');
+                const u = (window.firebase && firebase.auth && firebase.auth().currentUser) || null;
+                if (u && u.email) return 'email_' + String(u.email).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                if (u && u.uid) return 'uid_' + String(u.uid).replace(/[^a-zA-Z0-9_-]/g, '_');
+            } catch (e) {}
+            return 'default_guest';
+        }
+        function getScopedFleetStorageKey() {
+            return 'smd_fleet_broadcasts_v2_' + getActiveAccountScope();
+        }
+        function getScopedPersistKey() {
+            return 'smd_fleet_sessions_v2_' + getActiveAccountScope();
+        }
+        function loadPersistedFleet() {
+            try {
+                if (getActiveAccountScope() === 'signed_out') return {};
+                const raw = localStorage.getItem(getScopedFleetStorageKey());
+                const parsed = raw ? JSON.parse(raw) : {};
+                return (parsed && typeof parsed === 'object') ? parsed : {};
+            } catch (e) { return {}; }
+        }
+        function savePersistedFleet(data) {
+            try {
+                if (getActiveAccountScope() === 'signed_out') return;
+                localStorage.setItem(getScopedFleetStorageKey(), JSON.stringify(data || {}));
+            } catch (e) {}
+        }
+        function readSavedDrivers() {
+            try {
+                if (getActiveAccountScope() === 'signed_out') return {};
+                const raw = localStorage.getItem(getScopedPersistKey());
+                if (!raw) return {};
+                const parsed = JSON.parse(raw);
+                return (parsed && typeof parsed === 'object') ? parsed : {};
+            } catch (e) { return {}; }
+        }
+        function writeSavedDrivers(obj) {
+            try {
+                if (getActiveAccountScope() === 'signed_out') return;
+                localStorage.setItem(getScopedPersistKey(), JSON.stringify(obj || {}));
+            } catch (e) {}
+        }
+        function filterBroadcastsForCurrentAccount(rawMap) {
+            const out = {};
+            const activeEmail = (localStorage.getItem('smd_user_email') || '').trim().toLowerCase();
+            if (!activeEmail) return out;
+            Object.keys(rawMap || {}).forEach((sid) => {
+                const item = rawMap[sid];
+                if (!item || typeof item !== 'object') return;
+                const itemEmail = (item.ownerEmail || item.email || '').trim().toLowerCase();
+                if (itemEmail === activeEmail) {
+                    out[sid] = item;
+                }
+            });
+            return out;
+        }
+let fleetData = readSavedDrivers();
+        let activeMarkers = {};
+        let cachedDestLat = null;
+        let cachedDestLng = null;
+        let geocodeTimer = null;
+        let lastGeocodePickAt = 0;
+        window.MAPBOX_TOKEN = window.MAPBOX_TOKEN || 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
+        if (typeof mapboxgl !== 'undefined') { mapboxgl.accessToken = window.MAPBOX_TOKEN; }
+        const FULL_MAPBOX_TOKEN = window.MAPBOX_TOKEN;
+
+        // The real gate is the smd-fleet-page-gate script below plus the database rules.
+        function verifyUpgradeAccess() { return; }
+
+        window.fitBothFleetAndDest = function () {
+            if (!map || typeof mapboxgl === 'undefined') return;
+            const bounds = new mapboxgl.LngLatBounds();
+            let hasPoint = false;
+            Object.values(fleetData || {}).forEach((d) => {
+                const lat = parseFloat(d && d.lat), lng = parseFloat(d && d.lng);
+                if (isFinite(lat) && isFinite(lng)) { bounds.extend([lng, lat]); hasPoint = true; }
+            });
+            if (isFinite(cachedDestLat) && isFinite(cachedDestLng)) {
+                bounds.extend([cachedDestLng, cachedDestLat]);
+                hasPoint = true;
+            }
+            if (hasPoint && !bounds.isEmpty()) {
+                map.fitBounds(bounds, { padding: 70, maxZoom: 15, duration: 600 });
+            } else {
+                window.recenterFleetMap();
+            }
+        };
+
+        function initMap() {
+            if (map) return;
+            verifyUpgradeAccess();
+            try {
+                window.map = map = new mapboxgl.Map({
+                    container: 'map',
+                    style: window.SMD3D ? window.SMD3D.STYLE : 'mapbox://styles/mapbox/streets-v12',
+                    center: [-95.2831, 29.9731],
+                    zoom: window.SMD3D ? 13 : 12,
+                    pitch: window.SMD3D ? 55 : 0,
+                    maxPitch: 70
+                });
+                if (window.SMD3D) window.SMD3D.dress(map);
+            } catch (e) {
+                window.map = map = new mapboxgl.Map({
+                    container: 'map',
+                    style: {
+                        version: 8,
+                        sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256 } },
+                        layers: [{ id: 'osm-layer', type: 'raster', source: 'osm' }]
+                    },
+                    center: [-95.2831, 29.9731],
+                    zoom: 12
+                });
+            }
+            map.on('error', function () {
+                // only fall back if the map style itself never loaded (a single missing tile is not a reason)
+                if (!map._fallbackApplied && !map._smdLoaded) {
+                    map._fallbackApplied = true;
+                    map.setStyle({
+                        version: 8,
+                        sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256 } },
+                        layers: [{ id: 'osm-layer', type: 'raster', source: 'osm' }]
+                    });
+                }
+            });
+            map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+            map.on('load', function () { map._smdLoaded = true; map.resize(); initFirebaseListeners(); });
+            setTimeout(function () { if (map) map.resize(); }, 200);
+            setTimeout(function () { if (map) map.resize(); }, 800);
+            if (typeof ResizeObserver !== 'undefined') {
+                const mapEl = document.getElementById('map');
+                if (mapEl) {
+                    new ResizeObserver(function () { if (map) map.resize(); }).observe(mapEl);
+                }
+            }
+            window.addEventListener('orientationchange', function () { setTimeout(function () { if (map) map.resize(); }, 250); });
+            document.addEventListener('visibilitychange', function () { if (!document.hidden && map) map.resize(); });
+        }
+
+        window.handleAddressInput = async function(value) {
+            cachedDestLat = null;
+            cachedDestLng = null;
+
+            const suggestions = document.getElementById('address-suggestions');
+            if (!suggestions) return;
+
+            clearTimeout(geocodeTimer);
+            const query = (value || '').trim();
+
+            if (query.length < 3) {
+                suggestions.classList.add('hidden');
+                suggestions.style.display = 'none';
+                suggestions.innerHTML = '';
+                return;
+            }
+
+            geocodeTimer = setTimeout(async () => {
+                try {
+                    let proxParam = '';
+                    if (map && typeof map.getCenter === 'function') {
+                        const c = map.getCenter();
+                        if (c && isFinite(c.lng) && isFinite(c.lat)) {
+                            proxParam = '&proximity=' + c.lng.toFixed(4) + ',' + c.lat.toFixed(4);
+                        }
+                    }
+
+                    let items = [];
+                    const mbRes = await fetch('https://api.mapbox.com/geocoding/v5/mapbox.places/' + encodeURIComponent(query) + '.json?access_token=' + FULL_MAPBOX_TOKEN + '&autocomplete=true&limit=6' + proxParam);
+                    if (mbRes.ok) {
+                        const mbData = await mbRes.json();
+                        if (mbData && Array.isArray(mbData.features) && mbData.features.length > 0) {
+                            items = mbData.features.map(f => ({
+                                name: f.place_name || f.text || '',
+                                coords: f.center || (f.geometry && f.geometry.coordinates) || [0, 0]
+                            }));
+                        }
+                    }
+
+                    if (items.length === 0) {
+                        let pUrl = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=6';
+                        if (map && typeof map.getCenter === 'function') {
+                            const c = map.getCenter();
+                            if (c && isFinite(c.lng) && isFinite(c.lat)) {
+                                pUrl += '&lat=' + c.lat.toFixed(4) + '&lon=' + c.lng.toFixed(4);
+                            }
+                        }
+                        const pRes = await fetch(pUrl);
+                        if (pRes.ok) {
+                            const pData = await pRes.json();
+                            if (pData && Array.isArray(pData.features)) {
+                                items = pData.features.map(f => {
+                                    const props = f.properties || {};
+                                    const label = [props.name, props.housenumber, props.street, props.city, props.state, props.postcode].filter(Boolean).join(', ') || props.label || query;
+                                    const coords = (f.geometry && Array.isArray(f.geometry.coordinates)) ? f.geometry.coordinates : [0, 0];
+                                    return { name: label, coords: coords };
+                                }).filter(x => x.name);
+                            }
+                        }
+                    }
+
+                    suggestions.innerHTML = '';
+                    if (items.length === 0) {
+                        suggestions.classList.add('hidden');
+                        suggestions.style.display = 'none';
+                        return;
+                    }
+
+                    items.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = "px-3 py-2.5 text-xs text-neutral-200 hover:bg-neutral-800 hover:text-amber-400 cursor-pointer border-b border-neutral-800/80 transition font-medium";
+                        div.innerText = item.name;
+                        div.onpointerdown = (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            lastGeocodePickAt = Date.now();
+                            const inputField = document.getElementById('modal-dest-address');
+                            if (inputField) inputField.value = item.name;
+
+                            cachedDestLat = item.coords[1];
+                            cachedDestLng = item.coords[0];
+
+                            const latField = document.getElementById('modal-lat');
+                            const lngField = document.getElementById('modal-lng');
+                            if (latField) latField.value = cachedDestLat;
+                            if (lngField) lngField.value = cachedDestLng;
+
+                            suggestions.classList.add('hidden');
+                            suggestions.style.display = 'none';
+                        };
+                        suggestions.appendChild(div);
+                    });
+
+                    suggestions.classList.remove('hidden');
+                    suggestions.style.display = 'block';
+                } catch (e) {
+                    console.error('Fleet geocoder lookup error:', e);
+                }
+            }, 250);
+        };
+
+        // ---- Fleet data: ONLY this account's own dispatches (the database rules enforce it) ----
+        // Jobs live at broadcasts/{sid} (ownerUid = this account). Each driver's live GPS lives at
+        // companies/{this uid}/broadcasts/{sid}. We merge the two so trucks actually move on the map.
+        let __fleetSubs = null;
+        function subscribeOwnFleet(user) {
+            const statusEl = document.getElementById('connection-status');
+            if (!user || user.isAnonymous || !window.db || typeof db.ref !== 'function') {
+                if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Sign In Required';
+                return;
+            }
+            if (__fleetSubs && __fleetSubs.uid === user.uid) return;
+            if (__fleetSubs) { try { __fleetSubs.q.off(); __fleetSubs.live.off(); } catch (e) {} }
+            const q = db.ref('broadcasts').orderByChild('ownerUid').equalTo(user.uid);
+            const live = db.ref('companies/' + user.uid + '/broadcasts');
+            let jobs = {}, liveGps = {};
+            const render = () => {
+                const merged = {};
+                Object.keys(jobs).forEach((sid) => {
+                    const j = jobs[sid];
+                    if (!j || typeof j !== 'object' || j.ended) return;
+                    const g = liveGps[sid];
+                    const hasLive = g && isFinite(Number(g.lat)) && isFinite(Number(g.lng));
+                    merged[sid] = Object.assign({}, j, hasLive ? { lat: Number(g.lat), lng: Number(g.lng), speed: g.speed || 0, heading: g.heading || 0, timestamp: g.timestamp || j.timestamp } : {});
+                });
+                window.fleetData = fleetData = merged;
+                if (typeof writeSavedDrivers === 'function') writeSavedDrivers(fleetData);
+                renderFleetRosterAndMarkers();
+            };
+            const onErr = (error) => {
+                console.warn('Fleet read error:', error && error.message ? error.message : error);
+                if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Local Sync';
+            };
+            q.on('value', (snap) => {
+                if (statusEl) statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Firebase Live';
+                jobs = snap.val() || {};
+                render();
+            }, onErr);
+            live.on('value', (snap) => { liveGps = snap.val() || {}; render(); }, onErr);
+            __fleetSubs = { uid: user.uid, q: q, live: live };
+        }
+
+        function attachBroadcastsListener() {
+            const u = (window.firebase && firebase.auth) ? firebase.auth().currentUser : null;
+            subscribeOwnFleet(u);
+        }
+
+        function initFirebaseListeners() {
+            firebase.auth().onAuthStateChanged((user) => subscribeOwnFleet(user));
+        }
+
+        function createTruckElement(accentColor) {
+            const el = document.createElement('div');
+            el.className = 'pro-vehicle-marker';
+            el.style.width = '40px';
+            el.style.height = '40px';
+            el.style.display = 'flex';
+            el.style.alignItems = 'center';
+            el.style.justifyContent = 'center';
+            el.style.filter = 'drop-shadow(0px 6px 12px rgba(0,0,0,0.6))';
+            el.innerHTML = `
+                <svg viewBox="0 0 24 36" width="38" height="56" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="1" y="8" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+  <rect x="19" y="8" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+  <rect x="1" y="24" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+  <rect x="19" y="24" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+  <rect x="3.5" y="11" width="17" height="22" rx="3" fill="#1f2937" stroke="#fbbf24" stroke-width="1.25"/>
+  <rect x="3.5" y="20" width="17" height="4" fill="#f59e0b"/>
+  <line x1="3.5" y1="22" x2="20.5" y2="22" stroke="#ffffff" stroke-width="1" opacity="0.9"/>
+  <path d="M5.5 11H18.5V5C18.5 3.34315 17.1569 2 15.5 2H8.5C6.84315 2 5.5 3.34315 5.5 5V11Z" fill="#111827" stroke="#374151" stroke-width="1.25"/>
+  <path d="M7 7.5H17L16 4H8L7 7.5Z" fill="#38bdf8" fill-opacity="0.95" stroke="#bae6fd" stroke-width="0.75"/>
+  <circle cx="6.5" cy="3" r="1.25" fill="#fbbf24"/>
+  <circle cx="17.5" cy="3" r="1.25" fill="#fbbf24"/>
+</svg>
+            `;
+            return el;
+        }
+
+        function renderFleetRosterAndMarkers() {
+            const listContainer = document.getElementById('driver-list');
+            listContainer.innerHTML = '';
+            const sessionIds = Object.keys(fleetData);
+            const searchTerm = (document.getElementById('fleet-search').value || '').toLowerCase();
+
+            const activeSessions = sessionIds.filter(id => {
+                const d = fleetData[id];
+                if (!d) return false;
+                const lat = Number(d.lat || d.latitude || d.destLat);
+                const lng = Number(d.lng || d.lon || d.longitude || d.destLng);
+                if (!isFinite(lat) || !isFinite(lng)) return false;
+                if (searchTerm) {
+                    const name = (d.driverName || '').toLowerCase();
+                    const addr = (d.custAddress || d.destAddress || '').toLowerCase();
+                    return name.includes(searchTerm) || addr.includes(searchTerm);
+                }
+                return true;
+            });
+
+            document.getElementById('driver-count').innerText = `${activeSessions.length} Active`;
+
+            if (activeSessions.length === 0) {
+                listContainer.innerHTML = '<div class="text-xs text-neutral-500 text-center py-8 font-mono">No matching active broadcasts.</div>';
+                Object.keys(activeMarkers).forEach(id => { activeMarkers[id].marker.remove(); delete activeMarkers[id]; });
+                return;
+            }
+
+            const currentMarkerIds = new Set(activeSessions);
+            Object.keys(activeMarkers).forEach(id => {
+                if (!currentMarkerIds.has(id)) { activeMarkers[id].marker.remove(); delete activeMarkers[id]; }
+            });
+
+            activeSessions.forEach((sid, index) => {
+                const driver = fleetData[sid];
+                const accentColors = ['#fbbf24', '#3b82f6', '#10b981', '#f43f5e', '#a855f7'];
+                const color = accentColors[index % accentColors.length];
+                const lat = Number(driver.lat || driver.latitude || driver.destLat);
+                const lng = Number(driver.lng || driver.lon || driver.longitude || driver.destLng);
+                const driverName = driver.driverName || 'Active Driver';
+                const address = driver.custAddress || driver.destAddress || 'Custom Destination';
+                const speed = driver.speed || 0;
+
+                const card = document.createElement('div');
+                card.className = `bg-[#12141c] hover:bg-[#161923] border border-neutral-800 p-4 rounded-2xl cursor-pointer transition-all shadow-lg flex flex-col gap-2`;
+                card.style.borderLeft = `4px solid ${color}`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="font-black text-white text-sm flex items-center gap-2" onclick="selectDriver('${sid}')">
+                            <span class="w-2.5 h-2.5 rounded-full" style="background: ${color};"></span>
+                            ${driverName}
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/10 text-amber-400 border border-amber-400/20">En Route</span>
+                            <button onclick="event.stopPropagation(); deleteDriverSession('${sid}')" title="Remove Session" class="group text-neutral-300 hover:text-red-400 p-2.5 rounded-xl transition-all bg-neutral-900 hover:bg-red-500/20 border border-neutral-800 cursor-pointer flex items-center justify-center">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"></path><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="text-xs text-neutral-400 font-medium truncate" onclick="selectDriver('${sid}')">Dest: ${address}</p>
+                    <div class="flex items-center justify-between text-xs font-mono text-neutral-400 pt-1 border-t border-neutral-800/60" onclick="selectDriver('${sid}')">
+                        <span>Speed: <strong style="color: ${color};">${speed} mph</strong></span>
+                        <span>Live Telemetry</span>
+                    </div>
+                `;
+                listContainer.appendChild(card);
+
+                const lngLat = [lng, lat];
+                const popupHtml = `<b style="color:${color}; font-size:14px;">${driverName}</b><br><span style="color:#a3a3a3">Speed: ${speed} mph</span><br>Dest: <b>${address}</b>`;
+
+                const heading = Number(driver.heading);
+                if (activeMarkers[sid]) {
+                    activeMarkers[sid].marker.setLngLat(lngLat);
+                    activeMarkers[sid].marker.getPopup().setHTML(popupHtml);
+                    if (activeMarkers[sid].tagEl) activeMarkers[sid].tagEl.lastChild.textContent = driverName.split(' ')[0];
+                } else if (window.SMD3D) {
+                    // real 3D van on the street + a name tag that stays put over its roof
+                    const box = document.createElement('div'); box.className = 'smd-ftag-box';
+                    const tagEl = document.createElement('div'); tagEl.className = 'smd-ftag'; tagEl.style.background = color;
+                    const unit = document.createElement('i'); unit.style.color = color; unit.textContent = String(index + 1).padStart(2, '0');
+                    tagEl.appendChild(unit); tagEl.appendChild(document.createTextNode(driverName.split(' ')[0]));
+                    box.appendChild(tagEl);
+                    const popup = new mapboxgl.Popup({ offset: 18 }).setHTML(popupHtml);
+                    const tag = new mapboxgl.Marker({ element: box, anchor: 'bottom' }).setLngLat(lngLat).setPopup(popup).addTo(map);
+                    box.addEventListener('click', () => selectDriver(sid));
+                    const veh = window.SMD3D.vehicleMarker(map, { kind: driver.vehicleKind || window.SMD_VEHICLE_KIND || 'monster', colors: { accent: color }, glide: true, tag: tag }).setLngLat(lngLat);
+                    veh.getPopup = () => tag.getPopup();
+                    veh.togglePopup = () => tag.togglePopup();
+                    activeMarkers[sid] = { marker: veh, driver, tagEl };
+                } else {
+                    const el = createTruckElement(color);
+                    const popup = new mapboxgl.Popup({ offset: 25 }).setHTML(popupHtml);
+                    const marker = new mapboxgl.Marker({ element: el }).setLngLat(lngLat).setPopup(popup).addTo(map);
+                    el.addEventListener('click', () => selectDriver(sid));
+                    activeMarkers[sid] = { marker, driver };
+                }
+            });
+        }
+
+        function filterRoster() { renderFleetRosterAndMarkers(); }
+
+        
+        window.clearFleetDispatchForm = function () {
+            ['modal-driver-name', 'modal-driver-phone', 'modal-cust-name', 'modal-cust-phone', 'modal-dest-address', 'modal-lat', 'modal-lng'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            cachedDestLat = null;
+            cachedDestLng = null;
+            const sug = document.getElementById('address-suggestions');
+            if (sug) { sug.classList.add('hidden'); sug.style.display = 'none'; }
+        };
+
+        window.submitManualDispatch = async function(sendSms) {
+            if (Date.now() - lastGeocodePickAt < 450) { return; }
+         try {
+             const activeEmail = (localStorage.getItem('smd_user_email') || '').trim().toLowerCase() || 'dispatcher@seemydriver.com';
+             const user = firebase.auth().currentUser || { uid: 'email_' + activeEmail.replace(/[^a-z0-9]+/g, '_'), email: activeEmail };
+             const driverName = (document.getElementById('modal-driver-name')?.value || '').trim();
+             const driverPhone = (document.getElementById('modal-driver-phone')?.value || '').trim().replace(/[^\d+]/g, '');
+             const custName = (document.getElementById('modal-cust-name')?.value || '').trim();
+             const custPhone = (document.getElementById('modal-cust-phone')?.value || '').trim();
+             const address = (document.getElementById('modal-dest-address')?.value || '').trim();
+             let lat = parseFloat(document.getElementById('modal-lat')?.value);
+             let lng = parseFloat(document.getElementById('modal-lng')?.value);
+             if (isNaN(lat)) lat = cachedDestLat;
+             if (isNaN(lng)) lng = cachedDestLng;
+
+             if (!driverName || !address) {
+                 alert('Please enter a driver name and a destination address.');
+                 return;
+             }
+
+             if ((isNaN(lat) || isNaN(lng)) && address) {
+                 try {
+                     const qUrl = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(address) + '&limit=1';
+                     const res = await fetch(qUrl);
+                     if (res.ok) {
+                         const data = await res.json();
+                         const feat = data && data.features && data.features[0];
+                         if (feat && feat.geometry && Array.isArray(feat.geometry.coordinates)) {
+                             lng = parseFloat(feat.geometry.coordinates[0]);
+                             lat = parseFloat(feat.geometry.coordinates[1]);
+                         }
+                     }
+                 } catch (geoErr) {
+                     console.warn('Fallback geocode failed:', geoErr);
+                 }
+             }
+
+             if (isNaN(lat) || isNaN(lng)) {
+                 alert('Could not locate coordinates for that address. Please pick a suggestion from the dropdown.');
+                 return;
+             }
+
+             const buffer = new Uint8Array(6);
+             window.crypto.getRandomValues(buffer);
+             const newSid = 'smd_cmd_' + Array.from(buffer, b => b.toString(16).padStart(2, '0')).join('');
+
+             const dispatchPayload = {
+                 ownerUid: user.uid,
+                 ownerEmail: ((localStorage.getItem('smd_user_email') || user.email || '').trim().toLowerCase()),
+                 driverName: driverName,
+                 driverPhone: driverPhone,
+                 custName: custName,
+                 custPhone: custPhone,
+                 destAddress: address,
+                 destLat: lat,
+                 destLng: lng,
+                 lat: lat,
+                 lng: lng,
+                 speed: 0,
+                 heading: 0,
+                 timestamp: Date.now()
+             };
+             await db.ref('broadcasts/' + newSid).set(dispatchPayload);
+             fleetData[newSid] = Object.assign({ id: newSid, status: 'En Route', speed: 0, lat: lat, lng: lng }, dispatchPayload);
+             window.fleetData = fleetData;
+             if (typeof writeSavedDrivers === 'function') writeSavedDrivers(fleetData);
+             if (typeof renderFleetRosterAndMarkers === 'function') renderFleetRosterAndMarkers();
+             if (typeof window.clearFleetDispatchForm === 'function') window.clearFleetDispatchForm();
+
+             fleetData[newSid] = {
+                    ownerUid: user.uid,
+                    driverName: driverName,
+                    driverPhone: driverPhone,
+                    custName: custName,
+                    custPhone: custPhone,
+                    destAddress: address,
+                    destLat: lat,
+                    destLng: lng,
+                    lat: lat,
+                    lng: lng,
+                    speed: 0,
+                    heading: 0,
+                    timestamp: Date.now()
+                };
+                savePersistedFleet(fleetData);
+                renderFleetRosterAndMarkers();
+                selectDriver(newSid);
+
+             if (sendSms && driverPhone) {
+                 const compParam = encodeURIComponent(user.uid || 'default_fleet');
+                 const destParam = encodeURIComponent(address || 'Destination');
+                 const custPhoneParam = encodeURIComponent(custPhone || '');
+                 const custNameParam = encodeURIComponent(custName || '');
+                 const broadcastUrl = `${window.location.origin}/fleet/driver-broadcast.html?comp=${compParam}&session=${encodeURIComponent(newSid)}&driver=${encodeURIComponent(driverName)}&dest=${destParam}&lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&phone=${custPhoneParam}&cust=${custNameParam}`;
+                 const msg = `${driverName}, new dispatch to ${address}. Open Driver Broadcast console: ${broadcastUrl}`;
+                 window.location.href = `sms:${driverPhone}?body=${encodeURIComponent(msg)}`;
+             }
+         } catch (err) {
+             console.error('Dispatch error:', err);
+             alert('Dispatch failed: ' + (err && err.message ? err.message : err));
+         }
+     };
+
+        window.deleteDriverSession = function(sid) {
+        if (!sid) return;
+        if (confirm('Delete session ' + sid + '?')) {
+            if (activeMarkers[sid]) {
+                try { activeMarkers[sid].marker.remove(); } catch (e) {}
+                delete activeMarkers[sid];
+            }
+            delete fleetData[sid];
+            if (typeof writeSavedDrivers === 'function') {
+                writeSavedDrivers(fleetData);
+            }
+            renderFleetRosterAndMarkers();
+            if (window.db && typeof db.ref === 'function') {
+                const u = firebase.auth().currentUser;
+                const updates = { ['broadcasts/' + sid]: null };
+                if (u) updates['companies/' + u.uid + '/broadcasts/' + sid] = null;
+                db.ref().update(updates).catch((err) => {
+                    console.warn('RTDB remove warning for ' + sid + ':', err);
+                });
+            }
+        }
+    };
+
+        // Deletes only THIS account's sessions (the rules would block touching anyone else's anyway).
+        window.purgeAllBroadcasts = function() {
+            if (!confirm("⚠️ Delete ALL of your broadcast sessions?")) return;
+            const u = firebase.auth().currentUser;
+            if (!u) return;
+            const updates = {};
+            Object.keys(fleetData || {}).forEach((sid) => {
+                updates['broadcasts/' + sid] = null;
+                updates['companies/' + u.uid + '/broadcasts/' + sid] = null;
+            });
+            if (!Object.keys(updates).length) return;
+            db.ref().update(updates).then(() => {
+                Object.keys(activeMarkers).forEach(id => { activeMarkers[id].marker.remove(); });
+                activeMarkers = {}; window.fleetData = fleetData = {}; writeSavedDrivers({}); renderFleetRosterAndMarkers();
+            }).catch((err) => alert('Could not delete: ' + (err && err.message ? err.message : err)));
+        };
+
+        window.selectDriver = function(sid) {
+            const data = activeMarkers[sid] || fleetData[sid];
+            if (!data) return;
+            const driver = data.driver || data;
+            map.flyTo({ center: [Number(driver.lng || driver.destLng), Number(driver.lat || driver.destLat)], zoom: 15, essential: true, duration: 1200 });
+            if (activeMarkers[sid] && activeMarkers[sid].marker) activeMarkers[sid].marker.togglePopup();
+        };
+
+        window.resetFleetView = function() { map.flyTo({ center: [-95.2831, 29.9731], zoom: 12, essential: true, duration: 1000 }); };
+        if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initMap); } else { initMap(); }
+        window.addEventListener('load', initMap);
+    </script>
+<script id="smd-fleet-map-controls-v1">
+(function() {
+  window.fleetIs3D = !!window.SMD3D;
+  let selectedFleetSid = null;
+
+  function getMap() {
+    return (typeof map !== 'undefined' && map) ? map : window.map;
+  }
+
+  function getFleet() {
+    return (typeof fleetData !== 'undefined' && fleetData) ? fleetData : (window.fleetData || {});
+  }
+
+  function isValidCoord(lat, lng) {
+    if (!isFinite(lat) || !isFinite(lng)) return false;
+    if (Math.abs(lat) < 0.001 && Math.abs(lng) < 0.001) return false;
+    if (lat < -85 || lat > 85 || lng < -180 || lng > 180) return false;
+    return true;
+  }
+
+  function getValidEntries() {
+    const store = getFleet();
+    const out = [];
+    Object.keys(store || {}).forEach((sid) => {
+      const d = store[sid];
+      if (!d) return;
+      const lat = parseFloat(d.lat), lng = parseFloat(d.lng);
+      const dLat = parseFloat(d.destLat), dLng = parseFloat(d.destLng);
+      const hasDriver = isValidCoord(lat, lng);
+      const hasDest = isValidCoord(dLat, dLng);
+      if (hasDriver || hasDest) {
+        out.push({
+          sid,
+          driver: d,
+          lat: hasDriver ? lat : null,
+          lng: hasDriver ? lng : null,
+          destLat: hasDest ? dLat : null,
+          destLng: hasDest ? dLng : null
+        });
+      }
+    });
+    return out;
+  }
+
+  // DRONE: tap a driver and the camera flies with that truck (drag = fly around it, pinch = up/down)
+  let fleetDrone = null, droneSid = null;
+  function ensureFleetDrone() {
+    const m = getMap();
+    if (fleetDrone || !m || !window.SMD3D) return fleetDrone;
+    fleetDrone = window.SMD3D.drone(m, { zoom: 17.8, pitch: 60, onButton: () => { if (!droneSid && selectedFleetSid) droneSid = selectedFleetSid; } });
+    fleetDrone.button();
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const am = (typeof activeMarkers !== 'undefined') ? activeMarkers : {};
+      const v = droneSid && am[droneSid] && am[droneSid].marker;
+      if (!v || typeof v.getLngLat !== 'function' || !window.fleetIs3D) { fleetDrone.release(); return; }
+      const p = v.getLngLat();
+      fleetDrone.track({ lng: p.lng, lat: p.lat, bearing: v.brg || 0 });
+    };
+    requestAnimationFrame(loop);
+    return fleetDrone;
+  }
+  setInterval(ensureFleetDrone, 700);
+  const stopDrone = () => { droneSid = null; if (fleetDrone) fleetDrone.release(); };
+
+  const prevSelect = window.selectDriver;
+  window.selectDriver = function(sid) {
+    selectedFleetSid = sid;
+    if (ensureFleetDrone()) { droneSid = sid; fleetDrone.recenter(17.8); }
+    try { Object.keys(activeMarkers).forEach((k) => { if (activeMarkers[k].tagEl) activeMarkers[k].tagEl.classList.toggle('sel', k === sid); }); } catch (e) {}
+    if (typeof prevSelect === 'function') prevSelect.apply(this, arguments);
+    const m = getMap();
+    const hit = getValidEntries().find(e => e.sid === sid);
+    if (hit && m && typeof m.easeTo === 'function') {
+      const targetLng = hit.lng !== null ? hit.lng : hit.destLng;
+      const targetLat = hit.lat !== null ? hit.lat : hit.destLat;
+      m.easeTo({ center: [targetLng, targetLat], zoom: window.SMD3D ? 16.6 : 15.8, pitch: window.fleetIs3D ? 55 : 0, duration: 550 });
+    }
+  };
+
+  window.recenterFleetMap = function() {
+    if (fleetDrone && (selectedFleetSid || droneSid)) { droneSid = selectedFleetSid || droneSid; fleetDrone.recenter(17.8); return; }
+    const m = getMap();
+    if (!m || typeof m.easeTo !== 'function') return;
+    const entries = getValidEntries();
+    const hit = (selectedFleetSid && entries.find(e => e.sid === selectedFleetSid)) || entries[0];
+    if (hit) {
+      const targetLng = hit.lng !== null ? hit.lng : hit.destLng;
+      const targetLat = hit.lat !== null ? hit.lat : hit.destLat;
+      m.easeTo({ center: [targetLng, targetLat], zoom: 15.8, bearing: 0, pitch: window.fleetIs3D ? 55 : 0, duration: 500 });
+    } else if (typeof m.getCenter === 'function') {
+      const c = m.getCenter();
+      m.easeTo({ center: [c.lng, c.lat], zoom: 14, bearing: 0, pitch: window.fleetIs3D ? 55 : 0, duration: 450 });
+    }
+  };
+
+  window.fitBothFleetAndDest = function() {
+    stopDrone();
+    const m = getMap();
+    if (!m || typeof mapboxgl === 'undefined') return;
+    const entries = getValidEntries();
+    const focus = (selectedFleetSid && entries.filter(e => e.sid === selectedFleetSid).length)
+      ? entries.filter(e => e.sid === selectedFleetSid)
+      : entries;
+    const bounds = new mapboxgl.LngLatBounds();
+    let pts = 0;
+    focus.forEach((e) => {
+      if (e.lng !== null && e.lat !== null) { bounds.extend([e.lng, e.lat]); pts++; }
+      if (e.destLng !== null && e.destLat !== null) { bounds.extend([e.destLng, e.destLat]); pts++; }
+    });
+    if (pts >= 2 && typeof m.fitBounds === 'function') {
+      m.fitBounds(bounds, { padding: { top: 65, bottom: 75, left: 55, right: 55 }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: 550 });
+    } else if (pts === 1) {
+      window.recenterFleetMap();
+    } else {
+      window.resetFleetView();
+    }
+  };
+
+  window.resetFleetView = function() {
+    stopDrone();
+    const m = getMap();
+    if (!m || typeof mapboxgl === 'undefined') return;
+    const entries = getValidEntries();
+    const bounds = new mapboxgl.LngLatBounds();
+    let pts = 0;
+    entries.forEach((e) => {
+      if (e.lng !== null && e.lat !== null) { bounds.extend([e.lng, e.lat]); pts++; }
+    });
+    if (pts >= 2 && typeof m.fitBounds === 'function') {
+      m.fitBounds(bounds, { padding: { top: 65, bottom: 75, left: 55, right: 55 }, maxZoom: 14.8, bearing: 0, pitch: window.fleetIs3D ? 55 : 0, duration: 550 });
+    } else if (pts === 1) {
+      window.recenterFleetMap();
+    } else if (typeof m.flyTo === 'function') {
+      m.flyTo({ center: [-95.2831, 29.9731], zoom: 12, bearing: 0, pitch: window.fleetIs3D ? 55 : 0, essential: true, duration: 700 });
+    }
+  };
+
+  function applyFleet3DLayer(m) {
+    if (!m || typeof m.getLayer !== 'function') return;
+    if (window.SMD3D) { try { window.SMD3D.dress(m); } catch (e) {} return; }
+    try {
+      if (m.getLayer('smd-fleet-3d-buildings')) return;
+      const style = m.getStyle && m.getStyle();
+      const layers = (style && style.layers) || [];
+      let labelLayerId;
+      for (let i = 0; i < layers.length; i++) {
+        if (layers[i].type === 'symbol' && layers[i].layout && layers[i].layout['text-field']) {
+          labelLayerId = layers[i].id;
+          break;
+        }
+      }
+      if (!m.getSource('composite')) return;
+      m.addLayer({
+        id: 'smd-fleet-3d-buildings',
+        source: 'composite',
+        'source-layer': 'building',
+        filter: ['==', 'extrude', 'true'],
+        type: 'fill-extrusion',
+        minzoom: 14,
+        paint: {
+          'fill-extrusion-color': '#cbd5e1',
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['get', 'height']],
+          'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['get', 'min_height']],
+          'fill-extrusion-opacity': 0.72
+        }
+      }, labelLayerId);
+    } catch (e) {}
+  }
+
+  window.toggleFleet3D = function() {
+    const m = getMap();
+    if (!m || typeof m.easeTo !== 'function') return;
+    window.fleetIs3D = !window.fleetIs3D;
+    const btn = document.getElementById('fleet-3d-btn');
+    if (btn) btn.textContent = window.fleetIs3D ? '3D: ON' : '3D: OFF';
+    if (window.fleetIs3D) {
+      applyFleet3DLayer(m);
+      m.easeTo({ pitch: 55, duration: 450 });
+    } else {
+      m.easeTo({ pitch: 0, bearing: 0, duration: 450 });
+    }
+  };
+
+  let lastTouch = 0;
+  function bindFleetBtn(id, fn) {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.smdFleetBound === '2') return;
+    el.dataset.smdFleetBound = '2';
+    el.style.touchAction = 'manipulation';
+    el.style.pointerEvents = 'auto';
+    el.style.zIndex = '30';
+    el.removeAttribute('onclick');
+    el.onclick = null;
+    const fire = (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      const now = Date.now();
+      if (now - lastTouch < 250) return;
+      lastTouch = now;
+      fn();
+    };
+    el.addEventListener('click', fire, true);
+    el.addEventListener('pointerup', fire, true);
+  }
+
+  function wireAllFleetBtns() {
+    bindFleetBtn('fleet-recenter-btn', window.recenterFleetMap);
+    bindFleetBtn('fleet-fit-both-btn', window.fitBothFleetAndDest);
+    bindFleetBtn('fleet-overview-btn', window.resetFleetView);
+    bindFleetBtn('fleet-3d-btn', window.toggleFleet3D);
+    document.querySelectorAll('button[onclick="resetFleetView()"]').forEach((btn) => {
+      if (btn.id === 'fleet-overview-btn' || btn.dataset.smdFleetBound === '2') return;
+      btn.dataset.smdFleetBound = '2';
+      btn.removeAttribute('onclick');
+      btn.addEventListener('click', (e) => { e.preventDefault(); window.resetFleetView(); }, true);
+    });
+    const m = getMap();
+    if (m && typeof m.on === 'function' && !m._smdFleet3dHooked) {
+      m._smdFleet3dHooked = true;
+      m.on('style.load', () => {
+        if (window.fleetIs3D) applyFleet3DLayer(m);
+      });
+    }
+  }
+
+  wireAllFleetBtns();
+  setInterval(wireAllFleetBtns, 1000);
+  document.addEventListener('DOMContentLoaded', wireAllFleetBtns);
+  window.addEventListener('load', wireAllFleetBtns);
+})();
+</script>
+<script id="smd-clear-dispatch-ui">
+(function() {
+  function placeClearInHeader() {
+    const sug = document.getElementById('address-suggestions');
+    if (sug) sug.style.zIndex = '60';
+
+    const existing = document.getElementById('smd-clear-dispatch-btn');
+    if (existing && existing.dataset.inHeader === '1') return;
+    if (existing) existing.remove();
+
+    const heading = Array.from(document.querySelectorAll('h1,h2,h3,h4,div,span,p')).find(
+      (el) => el.children.length === 0 && /NEW JOB DISPATCH CONTROL/i.test(el.textContent || '')
+    );
+    if (!heading || !heading.parentElement) return;
+
+    const row = heading.parentElement;
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    row.style.justifyContent = 'space-between';
+    row.style.gap = '8px';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'smd-clear-dispatch-btn';
+    btn.dataset.inHeader = '1';
+    btn.textContent = 'Clear Form';
+    btn.className = 'px-3 py-1 rounded-lg font-bold text-[11px] bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-700 transition cursor-pointer shrink-0';
+    btn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof window.clearFleetDispatchForm === 'function') window.clearFleetDispatchForm();
+    });
+    row.appendChild(btn);
+  }
+
+  placeClearInHeader();
+  setInterval(placeClearInHeader, 800);
+  document.addEventListener('DOMContentLoaded', placeClearInHeader);
+})();
+</script>
+<script id="smd-account-isolation-hook">
+(function() {
+  let lastAuthScope = null;
+  function syncAccountRoster() {
+    try {
+      const scope = (typeof getActiveAccountScope === 'function') ? getActiveAccountScope() : 'default_guest';
+      if (scope === lastAuthScope) return;
+      lastAuthScope = scope;
+      if (typeof activeMarkers !== 'undefined' && activeMarkers) {
+        Object.keys(activeMarkers).forEach((id) => {
+          try { if (activeMarkers[id] && activeMarkers[id].marker) activeMarkers[id].marker.remove(); } catch (e) {}
+        });
+        activeMarkers = {};
+      }
+      const nextData = (typeof readSavedDrivers === 'function') ? readSavedDrivers() : {};
+      window.fleetData = nextData;
+      if (typeof fleetData !== 'undefined') fleetData = nextData;
+      if (typeof renderFleetRosterAndMarkers === 'function') renderFleetRosterAndMarkers();
+      if (typeof attachBroadcastsListener === 'function') attachBroadcastsListener();
+    } catch (e) {}
+  }
+  syncAccountRoster();
+  setInterval(syncAccountRoster, 500);
+  document.addEventListener('DOMContentLoaded', syncAccountRoster);
+})();
+</script>
+<script id="smd-fleet-page-gate">
+(function() {
+  async function enforceFleetGate() {
+    const auth = (window.firebase && typeof firebase.auth === 'function') ? firebase.auth() : null;
+    const db = (window.firebase && typeof firebase.database === 'function') ? firebase.database() : null;
+    if (!auth) return;
+
+    auth.onAuthStateChanged(async (user) => {
+      if (!user || user.isAnonymous || !user.emailVerified) {
+        window.location.replace('index.html?fleetGate=verify');
+        return;
+      }
+      if (!db) return;
+      try {
+        const snap = await db.ref('entitlements/' + user.uid + '/validUntil').once('value');
+        const validUntil = Number(snap.val() || 0);
+        if (!(validUntil > Date.now())) {
+          window.location.replace('index.html?fleetGate=subscribe');
+        }
+      } catch (e) {
+        window.location.replace('index.html?fleetGate=error');
+      }
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', enforceFleetGate);
+  } else {
+    enforceFleetGate();
+  }
+})();
+</script>
 </body>
 </html>

@@ -30,6 +30,16 @@
         window.db = firebase.database();
     </script>
 
+    <!-- Customer tracking link? switch the page into full-screen customer mode right away -->
+    <script>
+        (function () {
+            try {
+                var q = new URLSearchParams(location.search);
+                if (q.get('view') === 'customer' || q.has('session') || q.has('sid') || q.has('s')) document.documentElement.classList.add('smd-cust');
+            } catch (e) {}
+        })();
+    </script>
+
     <!-- PWA Background Color Painter -->
     <script>
         (function () {
@@ -72,9 +82,10 @@
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
-    <script src="js/smd-city3d.js?v=84"></script>
+    <script src="js/smd-city3d.js?v=93"></script>
 
     <link rel="stylesheet" href="css/style.css">
+    <script src="/js/smd-eyes.js?v=1"></script>
     <style>
         .mapboxgl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; }
         .pro-vehicle-marker { background: transparent !important; border: none !important; }
@@ -133,6 +144,210 @@
     }
   }
 </style>
+<style id="smd-landing-v2">
+  .smd-hero { height: 86svh; min-height: 600px; max-height: 920px;
+      background:
+        radial-gradient(60% 55% at 75% 35%, rgba(251,191,36,.22) 0%, rgba(251,191,36,0) 60%),
+        radial-gradient(40% 40% at 20% 80%, rgba(56,189,248,.10) 0%, rgba(56,189,248,0) 60%),
+        linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 46px 46px,
+        linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 46px 46px,
+        #07080c; }
+  .smd-hero #landing-preview-map { opacity: 0; transition: opacity 1.4s ease; }
+  .smd-hero #landing-preview-map.smd-map-ready { opacity: 1; }
+  .smd-clouds { height: 38%; opacity: .75; mix-blend-mode: screen;
+      background:
+        radial-gradient(18% 9% at 15% 30%, rgba(255,214,170,.55), transparent 70%),
+        radial-gradient(22% 8% at 42% 18%, rgba(255,190,150,.45), transparent 70%),
+        radial-gradient(16% 7% at 70% 34%, rgba(255,226,190,.5), transparent 70%),
+        radial-gradient(24% 9% at 92% 20%, rgba(255,180,140,.4), transparent 70%),
+        radial-gradient(14% 6% at 58% 42%, rgba(255,236,210,.35), transparent 70%);
+      background-size: 140% 100%; animation: smdDrift 70s linear infinite alternate;
+      -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 100%); mask-image: linear-gradient(to bottom, #000 35%, transparent 100%); }
+  @keyframes smdDrift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+  .smd-scroll-cue { animation: smdBob 2s ease-in-out infinite; }
+  @keyframes smdBob { 0%,100% { transform: translate(-50%, 0); opacity: .55; } 50% { transform: translate(-50%, 6px); opacity: 1; } }
+  @media (min-width: 640px) { .smd-hero { height: 88vh; min-height: 640px; } }
+  .smd-hero #landing-preview-map { min-height: 0 !important; position: absolute !important; }
+  .smd-hero #landing-preview-map .maplibregl-ctrl-top-right { display: none; }
+  .smd-hero-shade { background:
+      linear-gradient(to top, #000 0%, rgba(0,0,0,.92) 22%, rgba(0,0,0,.45) 52%, rgba(0,0,0,.05) 72%, rgba(0,0,0,.35) 100%); }
+  @media (min-width: 768px) { .smd-hero-shade { background:
+      linear-gradient(to top, #000 0%, rgba(0,0,0,.55) 30%, rgba(0,0,0,0) 60%),
+      linear-gradient(to right, rgba(0,0,0,.88) 0%, rgba(0,0,0,.55) 38%, rgba(0,0,0,0) 65%); } }
+  .smd-gold-text { background: linear-gradient(92deg, #fde68a 0%, #fbbf24 45%, #f59e0b 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 30px rgba(251,191,36,.35)); }
+  .smd-cta { box-shadow: 0 0 0 1px rgba(251,191,36,.6), 0 10px 40px rgba(251,191,36,.35); transition: transform .15s, box-shadow .15s; }
+  .smd-cta:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(251,191,36,.8), 0 14px 50px rgba(251,191,36,.5); }
+  .smd-live-card { background: rgba(10,12,18,.78); border: 1px solid rgba(251,191,36,.35); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
+  .smd-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 0 rgba(52,211,153,.7); animation: smdPulse 1.6s infinite; }
+  @keyframes smdPulse { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.6); } 70% { box-shadow: 0 0 0 8px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+  .smd-card, .smd-step { background: linear-gradient(180deg, #12141c 0%, #0c0e14 100%); border: 1px solid #1f2330; border-radius: 22px; padding: 22px; transition: border-color .2s, transform .2s; }
+  .smd-card:hover, .smd-step:hover { border-color: rgba(251,191,36,.45); transform: translateY(-2px); }
+  .smd-ico { font-size: 26px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.25); margin-bottom: 14px; }
+  .smd-card-t { color: #fff; font-weight: 900; font-size: 17px; margin-bottom: 6px; }
+  .smd-card-p { color: #9ca3af; font-size: 14px; line-height: 1.55; }
+  .smd-step { position: relative; padding-top: 58px; }
+  .smd-step-n { position: absolute; top: 18px; left: 22px; width: 30px; height: 30px; border-radius: 50%; background: #fbbf24; color: #000; font-weight: 900; display: grid; place-items: center; font-size: 14px; }
+  .smd-plan { background: #0f1117; border: 1px solid #1f2330; border-radius: 26px; padding: 26px; display: flex; flex-direction: column; gap: 4px; }
+  .smd-plan-gold { background: radial-gradient(120% 90% at 100% 0%, rgba(251,191,36,.16) 0%, rgba(251,191,36,0) 55%), #0f1117; border-color: rgba(251,191,36,.55); box-shadow: 0 0 60px rgba(251,191,36,.08); }
+  .smd-list { list-style: none; padding: 0; margin: 18px 0 22px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .smd-list li { color: #d1d5db; font-size: 14px; padding-left: 26px; position: relative; }
+  .smd-list li::before { content: "✓"; position: absolute; left: 0; top: 0; color: #000; background: #fbbf24; width: 17px; height: 17px; border-radius: 50%; font-size: 10px; font-weight: 900; display: grid; place-items: center; }
+  .smd-steps { list-style: none; counter-reset: s; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+  .smd-steps li { counter-increment: s; position: relative; padding-left: 34px; color: #d1d5db; font-size: 14px; line-height: 1.45; }
+  .smd-steps li::before { content: counter(s); position: absolute; left: 0; top: -1px; width: 22px; height: 22px; border-radius: 50%; background: #fbbf24; color: #000; font-weight: 900; font-size: 12px; display: grid; place-items: center; }
+  .smd-steps b { color: #fff; }
+  .smd-wl { background: radial-gradient(90% 120% at 0% 0%, rgba(251,191,36,.14) 0%, rgba(251,191,36,0) 55%), linear-gradient(180deg, #12141c, #0b0c11); border: 1px solid rgba(251,191,36,.35); }
+  .smd-eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 40px; height: 34px; border-radius: 10px; background: #1b1f2b; border: 1px solid #374151; color: #fbbf24; font-size: 16px; cursor: pointer; touch-action: manipulation; display: grid; place-items: center; }
+  .smd-eye.on { background: #fbbf24; color: #000; border-color: #fbbf24; }
+  .smd-final { background: radial-gradient(80% 120% at 50% 0%, rgba(251,191,36,.18) 0%, rgba(251,191,36,0) 60%), #0c0e14; border: 1px solid rgba(251,191,36,.3); }
+  #landing-view .smd-trial-banner .smd-trial-label { font-size: 12px !important; white-space: nowrap !important; }
+  @media (min-width: 640px) { #landing-view .smd-trial-banner .smd-trial-label { font-size: 14px !important; } }
+</style>
+
+<style id="smd-solo-v2">
+  /* ===== SOLO v2: job setup + live broadcast, same look as Fleet Command ===== */
+  .sv-wrap { padding: 16px 14px 28px; }
+  .sv-wrap *, .sv-wrap *::before { box-sizing: border-box; }
+  .sv-col { width: 100%; max-width: 560px; display: grid; gap: 14px; margin: 0 auto; }
+  .sv-col.sv-wide { max-width: 980px; }
+  .sv-up { width: 100%; min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 16px; border-radius: 16px; cursor: pointer; touch-action: manipulation;
+           background: linear-gradient(90deg, rgba(251,191,36,.18), rgba(251,191,36,.05)); border: 1.5px solid rgba(251,191,36,.45); color: #fde68a; font: 700 14px system-ui, sans-serif; text-align: left; }
+  .sv-up b { color: #fbbf24; font-weight: 900; }
+  .sv-up i { font-style: normal; flex: none; background: #fbbf24; color: #000; font-weight: 900; font-size: 11px; padding: 5px 9px; border-radius: 99px; }
+  .sv-card { background: linear-gradient(180deg, #13151d, #0d0f14); border: 1px solid #232838; border-top: 3px solid #fbbf24; border-radius: 24px; padding: 20px 18px 22px; display: grid; gap: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  .sv-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .sv-top h2 { margin: 0; font: 900 30px/1.05 system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+  .sv-top p { margin: 6px 0 0; color: #9ca3af; font-size: 15px; font-weight: 600; }
+  .sv-out { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #151821; border: 1px solid #2a2f3d; color: #9ca3af; font-weight: 800; font-size: 14px; cursor: pointer; }
+  .sv-out:hover { color: #fbbf24; }
+  .sv-sec { display: grid; gap: 10px; }
+  .sv-sec h3 { margin: 0; display: flex; align-items: center; gap: 10px; font: 900 16px system-ui, sans-serif; color: #fff; }
+  .sv-sec h3 i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; background: #fbbf24; color: #000; display: grid; place-items: center; font-size: 15px; flex: none; }
+  .sv-sec h3 small { color: #6b7280; font-weight: 700; font-size: 12.5px; }
+  .sv-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 400px) { .sv-card .sv-row { grid-template-columns: 1fr; } }
+  .sv-f { display: grid; gap: 6px; }
+  .sv-f span { font-size: 13px; font-weight: 800; color: #9ca3af; }
+  .sv-f span b { color: #fbbf24; }
+  .sv-in { width: 100%; min-height: 56px; padding: 0 15px; border-radius: 14px; font: 600 16px system-ui, sans-serif; color: #fff; background: #151821; border: 1.5px solid #2a2f3d; }
+  .sv-in::placeholder { color: #5b6170; }
+  .sv-in:focus { outline: none; border-color: #fbbf24; box-shadow: 0 0 0 4px rgba(251,191,36,.18); }
+  #job-setup-view #address-suggestions > div { padding: 15px 16px !important; font-size: 15px !important; line-height: 1.35; }
+  .sv-go { width: 100%; min-height: 62px; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 900 18px system-ui, sans-serif; background: #fbbf24; color: #000; border: 0; cursor: pointer; touch-action: manipulation; box-shadow: 0 12px 30px rgba(251,191,36,.32); }
+  .sv-go:active, .sv-alt:active { transform: scale(.98); }
+  .sv-note { margin: -6px 0 0; text-align: center; color: #6b7280; font-size: 13px; font-weight: 600; }
+
+  .sv-live { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: 900 18px system-ui, sans-serif; color: #fff; padding: 2px 4px; }
+  .sv-live small { color: #fde68a; font-weight: 700; font-size: 13px; }
+  .sv-dot { width: 12px; height: 12px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 0 rgba(52,211,153,.7); animation: svPulse 1.6s infinite; }
+  @keyframes svPulse { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.6); } 70% { box-shadow: 0 0 0 10px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+  .sv-mapbox { position: relative; height: 60dvh; min-height: 380px; border-radius: 24px; overflow: hidden; border: 1px solid #2a2f3d; border-top: 3px solid #fbbf24; background: #d9d4c7; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  @media (min-width: 900px) { .sv-mapbox { height: 64vh; } }
+  #driver-map-container { min-height: 0 !important; }
+  .sv-mapbox .maplibregl-ctrl-top-right, #driver-map-container > button, #smd-solo-map-controls { display: none !important; }
+  .sv-mbtn { min-height: 42px; padding: 0 13px; border-radius: 13px; background: rgba(7,8,12,.88); color: #fbbf24; border: 1px solid rgba(251,191,36,.5); font: 900 13px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .sv-mbtn.on, .sv-mbtn:active { background: #fbbf24; color: #000; }
+  .sv-mctrl { position: absolute; z-index: 21; left: 12px; right: 76px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .sv-zoom { position: absolute; z-index: 21; right: 12px; top: 12px; display: grid; gap: 8px; }
+  .sv-zoom button { width: 50px; height: 50px; border-radius: 15px; background: rgba(7,8,12,.88); color: #fbbf24; border: 1px solid rgba(251,191,36,.5); font: 900 27px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+  .sv-zoom button:active { background: #fbbf24; color: #000; }
+  .sv-acts { display: grid; gap: 10px; }
+  .sv-alt { min-height: 54px; border-radius: 15px; font: 800 15px system-ui, sans-serif; background: #151821; color: #fff; border: 1.5px solid #2a2f3d; cursor: pointer; touch-action: manipulation; }
+  .sv-end { color: #fca5a5; border-color: rgba(239,68,68,.35); }
+  .sv-toast { position: fixed; z-index: 99; left: 50%; top: 110px; transform: translateX(-50%); background: #fbbf24; color: #000; font: 900 14px system-ui, sans-serif; padding: 12px 16px; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.5); display: none; max-width: 92vw; text-align: center; }
+</style>
+<style id="smd-customer-v2">
+  /* ===== CUSTOMER TRACKING PAGE v2: full-screen live map, blinking SeeMyDriver eyes ===== */
+  html.smd-cust, html.smd-cust body { height: 100%; overflow: hidden; background: #07080c; }
+  html.smd-cust body > header, html.smd-cust body > footer { display: none !important; }
+  html.smd-cust .app-view:not(#customer-view) { display: none !important; }
+  html.smd-cust #customer-view { display: block !important; position: fixed; inset: 0; z-index: 60; padding: 0; }
+  #customer-view, #customer-view button { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #customer-view *, #customer-view *::before { box-sizing: border-box; }
+  #customer-view .cv-map { position: absolute; inset: 0; }
+  #customer-view #customer-map-container { position: absolute !important; inset: 0; min-height: 0 !important; }
+  @media (max-width: 899px) { #customer-view .cv-map { bottom: 36dvh; } }
+  #customer-view #customer-map-container > button, #customer-view .maplibregl-ctrl-top-right { display: none !important; }
+  #customer-view .maplibregl-ctrl-bottom-right { bottom: 0; }
+  .cv-clouds { position: absolute; left: 0; right: 0; top: 0; height: 30%; z-index: 2; pointer-events: none; opacity: .7;
+      background: radial-gradient(16% 10% at 12% 46%, rgba(255,255,255,.85), transparent 70%), radial-gradient(22% 9% at 34% 32%, rgba(255,255,255,.7), transparent 70%),
+                  radial-gradient(18% 10% at 62% 48%, rgba(255,255,255,.8), transparent 70%), radial-gradient(24% 10% at 86% 34%, rgba(255,255,255,.7), transparent 70%);
+      background-size: 150% 100%; animation: cvDrift 80s linear infinite alternate;
+      -webkit-mask-image: linear-gradient(#000 50%, transparent); mask-image: linear-gradient(#000 50%, transparent); }
+  @keyframes cvDrift { from { background-position: 0 0; } to { background-position: 100% 0; } }
+
+  /* top bar */
+  .cv-bar { position: absolute; z-index: 20; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 11px;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; background: linear-gradient(180deg, rgba(7,8,12,.96), rgba(7,8,12,.82));
+      border-bottom: 2px solid #fbbf24; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .cv-eyes { width: 56px; height: 56px; flex: none; filter: drop-shadow(0 0 14px rgba(251,191,36,.55)); }
+  .cv-eyes .pupils { animation: cvLook 7s ease-in-out infinite; }
+  .cv-eyes .lid { transform-box: fill-box; transform-origin: 50% 0; transform: scaleY(0); animation: cvBlink 5s infinite; }
+  @keyframes cvLook { 0%, 12% { transform: translate(0, 0); } 20%, 34% { transform: translate(-4px, 0); } 44%, 58% { transform: translate(4px, 0); } 66%, 74% { transform: translate(2px, 2.5px); } 84%, 100% { transform: translate(0, 0); } }
+  @keyframes cvBlink { 0%, 88% { transform: scaleY(0); } 90.5% { transform: scaleY(1); } 93% { transform: scaleY(0); } 95% { transform: scaleY(1); } 97.5%, 100% { transform: scaleY(0); } }
+  .cv-brand { min-width: 0; line-height: 1; }
+  .cv-brand b { display: block; font-weight: 900; font-size: 26px; letter-spacing: -.02em; color: #fff; }
+  .cv-brand b span { color: #fbbf24; }
+  .cv-brand small { display: block; margin-top: 5px; color: #fbbf24; font-weight: 900; font-size: 12px; letter-spacing: .22em; }
+  @media (min-width: 600px) { .cv-eyes { width: 62px; height: 62px; } .cv-brand b { font-size: 32px; } .cv-brand small { font-size: 13px; } }
+  .cv-pill { margin-left: auto; display: flex; align-items: center; gap: 7px; white-space: nowrap; font-weight: 900; font-size: 11.5px; padding: 6px 11px; border-radius: 999px;
+      background: rgba(251,191,36,.12); border: 1px solid rgba(251,191,36,.45); color: #fbbf24; }
+  .cv-pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: cvPulse 1.4s infinite; }
+  .cv-pill.ok { background: rgba(52,211,153,.12); border-color: rgba(52,211,153,.45); color: #34d399; }
+  @keyframes cvPulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 8px rgba(0,0,0,0); } 100% { box-shadow: 0 0 0 0 rgba(0,0,0,0); } }
+
+  /* map buttons */
+  .cv-ctrl { position: absolute; z-index: 21; left: 12px; top: calc(92px + env(safe-area-inset-top, 0px)); display: flex; gap: 7px; flex-wrap: wrap; max-width: calc(100% - 90px); }
+  @media (min-width: 900px) { .cv-ctrl { left: 426px; } }
+  .cv-ctrl button { min-height: 40px; background: rgba(7,8,12,.88); color: #fbbf24; border: 1px solid rgba(251,191,36,.5); border-radius: 12px; font-weight: 900; font-size: 12.5px; padding: 0 12px; cursor: pointer; touch-action: manipulation; backdrop-filter: blur(8px); }
+  .cv-ctrl button.on, .cv-ctrl button:active { background: #fbbf24; color: #000; }
+  .cv-zoom { position: absolute; z-index: 21; right: 12px; top: calc(92px + env(safe-area-inset-top, 0px)); display: grid; gap: 7px; }
+  .cv-zoom button { width: 48px; height: 48px; border-radius: 14px; background: rgba(7,8,12,.88); color: #fbbf24; border: 1px solid rgba(251,191,36,.5); font: 900 26px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; backdrop-filter: blur(8px); }
+  .cv-zoom button:active { background: #fbbf24; color: #000; }
+
+  /* customer card: bottom sheet on phones, side panel on computers */
+  .cv-sheet { position: absolute; z-index: 15; left: 0; right: 0; bottom: 0; max-height: 46dvh; overflow-y: auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, rgba(14,15,20,.98), #07080c); border-top: 2px solid #fbbf24; border-radius: 22px 22px 0 0; box-shadow: 0 -20px 50px rgba(0,0,0,.6); color: #fff; }
+  @media (min-width: 900px) { .cv-sheet { left: 18px; right: auto; top: 104px; bottom: 18px; width: 392px; max-height: none; border: 1px solid #2e2a14; border-top: 3px solid #fbbf24; border-radius: 22px; } }
+  .cv-grab { width: 44px; height: 5px; border-radius: 9px; background: #3a3a3a; margin: -6px auto 12px; }
+  @media (min-width: 900px) { .cv-grab { display: none; } }
+  .cv-crew { display: flex; gap: 13px; align-items: center; }
+  .cv-av { width: 60px; height: 60px; flex: none; border-radius: 18px; display: grid; place-items: center; font-weight: 900; font-size: 26px; color: #000;
+      background: linear-gradient(135deg, #fde68a, #fbbf24 55%, #f59e0b); box-shadow: 0 0 0 2px #000, 0 0 0 4px rgba(251,191,36,.5); }
+  .cv-crew h2 { margin: 0; font-size: 21px; font-weight: 900; letter-spacing: -.01em; line-height: 1.15; overflow-wrap: anywhere; }
+  .cv-crew p { margin: 3px 0 0; color: #a3a3a3; font-size: 13.5px; font-weight: 700; }
+  .cv-crew p b { color: #fbbf24; }
+  .cv-eta { margin-top: 14px; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+  .cv-eta div { background: #12141c; border: 1px solid #262a36; border-radius: 14px; padding: 10px 6px; text-align: center; min-width: 0; }
+  .cv-eta small { display: block; color: #9ca3af; font-size: 10px; font-weight: 900; letter-spacing: .14em; }
+  .cv-eta b { display: block; margin-top: 3px; font-size: 21px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cv-eta .big b { color: #fbbf24; font-size: 25px; }
+  .cv-eta .spd b { color: #34d399; }
+  .cv-steps { margin: 16px 0 4px; display: flex; }
+  .cv-step { flex: 1; text-align: center; position: relative; }
+  .cv-step::before { content: ""; position: absolute; top: 14px; left: -50%; width: 100%; height: 3px; background: #2b2b2b; }
+  .cv-step:first-child::before { display: none; }
+  .cv-step.on::before { background: #fbbf24; }
+  .cv-dot { position: relative; z-index: 1; width: 30px; height: 30px; margin: 0 auto; border-radius: 50%; background: #1d1d1d; border: 2px solid #333; display: grid; place-items: center; font-size: 14px; transition: all .35s; }
+  .cv-step.on .cv-dot { background: #fbbf24; border-color: #fbbf24; }
+  .cv-step.now .cv-dot { box-shadow: 0 0 0 6px rgba(251,191,36,.25); transform: scale(1.12); }
+  .cv-step span { display: block; margin-top: 6px; font-size: 11px; font-weight: 900; color: #777; }
+  .cv-step.on span { color: #fff; }
+  .cv-msg { margin-top: 12px; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.3); color: #fde68a; border-radius: 14px; padding: 11px 13px; font-size: 13.5px; line-height: 1.45; }
+  .cv-msg b { color: #fff; }
+  .cv-dest { margin-top: 10px; color: #d1d5db; font-size: 13px; display: flex; gap: 7px; align-items: flex-start; }
+  .cv-dest b { color: #fff; font-weight: 800; }
+  .cv-dest[hidden] { display: none; }
+  .cv-btns { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .cv-btns a, .cv-voice { display: flex; align-items: center; justify-content: center; gap: 8px; height: 50px; border-radius: 15px; font-weight: 900; font-size: 14.5px; text-decoration: none; cursor: pointer; border: 0; touch-action: manipulation; }
+  .cv-btns a:first-child { background: #fbbf24; color: #000; box-shadow: 0 8px 28px rgba(251,191,36,.3); }
+  .cv-btns a:last-child { background: #1b1e27; color: #fff; border: 1px solid #333; }
+  .cv-voice { margin-top: 9px; width: 100%; background: #12141c; color: #fbbf24; border: 1px solid rgba(251,191,36,.35); }
+  .cv-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid #1f2330; text-align: center; color: #6b7280; font-size: 11.5px; font-weight: 700; }
+  .cv-foot b { color: #fbbf24; }
+  .cv-toast { position: absolute; z-index: 40; left: 50%; top: calc(150px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: #fbbf24; color: #000; font-weight: 900; font-size: 13px; padding: 10px 14px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); display: none; max-width: 90vw; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .cv-eyes .pupils, .cv-eyes .lid, .cv-clouds, .cv-pill i { animation: none; } }
+</style>
 </head>
 <body class="bg-black text-white min-h-screen flex flex-col font-sans selection:bg-amber-400 selection:text-black antialiased">
 
@@ -150,49 +365,182 @@
     <!-- MAIN CONTAINER -->
     <main class="flex-1 flex flex-col items-center justify-start w-full relative">
 
-        <!-- LANDING VIEW -->
-        <div id="landing-view" class="app-view w-full max-w-5xl flex flex-col items-center text-center gap-10 py-4 sm:py-8 px-3 sm:px-4 hidden" style="display: none;">
-            <div class="relative w-full flex flex-col items-center gap-4 sm:gap-6 pt-1">
-                <div class="absolute -top-12 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
-                <div class="smd-trial-banner bg-gradient-to-r from-neutral-900 via-[#12141c] to-neutral-900 border border-amber-400/30 text-amber-300 py-2 px-3 sm:px-6 rounded-full shadow-[0_0_25px_rgba(251,191,36,0.1)] backdrop-blur-md">
-  <span class="smd-fire-side">🔥</span>
-  <span class="smd-trial-label">Solo Free Forever — Fleet Command $49/mo</span>
-  <span class="smd-fire-side">🔥</span>
-</div>
-                <h1 class="text-4xl sm:text-7xl font-black tracking-tight text-white leading-[1.08] max-w-3xl">
-                    Stop asking <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-500 drop-shadow-[0_0_35px_rgba(251,191,36,0.3)]">"Where are you?"</span>
-                </h1>
-                <p class="text-sm sm:text-lg text-neutral-400 leading-relaxed max-w-2xl px-1">
-                    Stream your exact live GPS coordinates straight from your device browser to your clients in real time. Zero friction, sub-second latency, and total professional peace of mind.
-                </p>
-                <div class="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-lg mt-2">
-                    <button onclick="window.switchView('register-view')" class="w-full sm:w-auto bg-amber-400 hover:bg-amber-300 text-black font-black text-xs sm:text-sm py-3.5 sm:py-4 px-6 rounded-2xl transition shadow-[0_0_30px_rgba(251,191,36,0.25)] text-center cursor-pointer flex items-center justify-center gap-2">
-                        <span>Get Started Free</span> →
-                    </button>
-                    <button onclick="window.switchView('signin-view')" class="w-full sm:w-auto bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs sm:text-sm py-3.5 sm:py-4 px-6 rounded-2xl transition border border-neutral-800 cursor-pointer whitespace-nowrap">
-                        Sign In
-                    </button>
-                </div>
-            </div>
+        <!-- LANDING VIEW (v2: full-screen 3D city hero, matches the app) -->
+        <div id="landing-view" class="app-view w-full flex flex-col items-center hidden" style="display: none;">
 
-            <!-- PREVIEW CARD WITH REAL MAP CONTAINER -->
-            <div class="w-full bg-gradient-to-b from-[#12141c] to-neutral-900 border border-neutral-800/80 rounded-3xl p-5 sm:p-8 shadow-2xl relative overflow-hidden text-left">
-                <div class="absolute top-0 right-0 bg-amber-400/10 text-amber-400 text-[10px] font-black uppercase tracking-widest px-3 sm:px-4 py-1.5 rounded-bl-2xl border-l border-b border-amber-400/20 z-30">Live Simulation Preview</div>
-                <div class="flex flex-col md:flex-row items-center justify-between gap-6">
-                    <div class="flex flex-col gap-3 max-w-md">
-                        <div class="inline-block bg-emerald-500/10 text-emerald-400 text-xs font-bold py-1 px-3 rounded-full w-fit border border-emerald-500/20">●  Live GPS Broadcast Active</div>
-                        <h3 class="text-xl sm:text-2xl font-bold text-white">Real-Time Client Telemetry</h3>
-                        <p class="text-xs sm:text-sm text-neutral-400 leading-relaxed">Your customers get a secure, clean web link showing your exact moving position, route distance, and live ETA without downloading a single app.</p>
+            <!-- HERO: the real 3D map with the monster truck driving, full width -->
+            <section class="smd-hero relative w-full overflow-hidden">
+                <div id="landing-preview-map" class="absolute inset-0 z-0"></div>
+                <div class="smd-clouds absolute inset-x-0 top-0 z-[5] pointer-events-none"></div>
+                <div class="smd-hero-shade absolute inset-0 z-10 pointer-events-none"></div>
+
+                <!-- floating live card -->
+                <div class="smd-live-card hidden md:block absolute z-20 top-4 right-4 sm:top-8 sm:right-8 w-[210px] sm:w-[250px] rounded-2xl p-3.5 sm:p-4 pointer-events-none">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <span class="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-emerald-400"><span class="smd-dot"></span>LIVE DEMO</span>
+                        <span class="text-[10px] font-bold text-neutral-400 font-mono">SeeMyDriver</span>
                     </div>
-                    <div class="w-full md:w-80 bg-black/80 border border-neutral-800 rounded-2xl p-3 flex flex-col gap-2.5 shadow-inner">
-                        <div class="flex items-center justify-between text-[11px] text-neutral-400 px-1 font-mono">
-                            <span class="text-emerald-400 animate-pulse">●  LIVE ROUTE TELEMETRY</span>
-                            <span id="preview-speed" class="text-amber-400 font-bold">45 mph</span>
-                        </div>
-                        <div id="landing-preview-map" class="w-full h-48 bg-neutral-900 rounded-xl border border-neutral-800 relative overflow-hidden z-10 shadow-inner"></div>
+                    <div class="text-white font-black text-sm sm:text-base leading-tight">Your driver is on the way</div>
+                    <div class="text-[11px] text-neutral-400 mb-3">Black &amp; gold monster truck</div>
+                    <div class="grid grid-cols-3 gap-1.5 text-center">
+                        <div class="bg-black/50 rounded-lg py-1.5"><div class="text-[9px] text-neutral-400 tracking-wider">ETA</div><div id="smd-demo-eta" class="text-amber-400 font-black text-sm">9 min</div></div>
+                        <div class="bg-black/50 rounded-lg py-1.5"><div class="text-[9px] text-neutral-400 tracking-wider">DIST</div><div id="smd-demo-dist" class="text-white font-black text-sm">4.2 mi</div></div>
+                        <div class="bg-black/50 rounded-lg py-1.5"><div class="text-[9px] text-neutral-400 tracking-wider">SPEED</div><div id="preview-speed" class="text-emerald-400 font-black text-sm">42</div></div>
                     </div>
                 </div>
-            </div>
+
+                <div class="relative z-20 w-full max-w-6xl mx-auto h-full flex flex-col justify-end px-4 sm:px-8 pb-8 sm:pb-16 pointer-events-none">
+                    <div class="pointer-events-auto max-w-2xl text-left">
+                        <div class="smd-trial-banner inline-flex bg-black/60 border border-amber-400/40 text-amber-300 py-1.5 px-3.5 rounded-full backdrop-blur-md mb-4 sm:mb-5">
+                            <span class="smd-trial-label">Solo Free Forever — Fleet Command $49/mo</span>
+                        </div>
+                        <h1 class="text-[2.6rem] leading-[1.02] sm:text-7xl font-black tracking-tight text-white">
+                            Stop asking<br><span class="smd-gold-text">"Where are you?"</span>
+                        </h1>
+                        <p class="mt-4 sm:mt-5 text-sm sm:text-lg text-neutral-300 leading-relaxed max-w-xl">
+                            Text your customer one link. They watch your truck drive through a live 3D city, right on the road, with a real ETA. No app for them to download.
+                        </p>
+                        <div class="mt-6 sm:mt-8 flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+                            <button onclick="window.switchView('register-view')" class="smd-cta w-full sm:w-auto bg-amber-400 hover:bg-amber-300 text-black font-black text-sm sm:text-base py-4 px-8 rounded-2xl cursor-pointer flex items-center justify-center gap-2">Get Started Free <span aria-hidden="true">→</span></button>
+                            <button onclick="window.switchView('signin-view')" class="w-full sm:w-auto bg-black/60 hover:bg-black/80 backdrop-blur-md text-white font-bold text-sm sm:text-base py-4 px-8 rounded-2xl border border-white/20 cursor-pointer">Sign In</button>
+                        </div>
+                        <div class="mt-5 flex flex-wrap gap-x-5 gap-y-1.5 text-[11px] sm:text-xs text-neutral-400 font-semibold">
+                            <span>✓ Free for solo drivers</span><span>✓ iPhone &amp; Android</span><span>✓ No card to start</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="smd-scroll-cue hidden sm:block absolute z-20 bottom-4 left-1/2 text-amber-400/80 text-xl pointer-events-none">⌄</div>
+            </section>
+
+            <!-- THEME LINE + SONG -->
+            <section class="smd-quote w-full max-w-4xl px-5 sm:px-8 pt-14 sm:pt-20 text-center">
+                <p class="smd-quote-t">&ldquo;I respect <span class="smd-gold-text">your time</span> just as much as I value what I do.&rdquo;</p>
+                <button type="button" id="smd-song-inline" class="smd-song-btn" aria-label="Play the SeeMyDriver theme song">
+                    <span class="ico">&#9654;</span><span class="lbl">Play the theme song</span><span class="bars"><i></i><i></i><i></i><i></i></span>
+                </button>
+            </section>
+
+            <!-- WHAT MAKES IT DIFFERENT -->
+            <section class="w-full max-w-6xl px-4 sm:px-8 pt-14 sm:pt-20">
+                <div class="text-[11px] font-black tracking-[0.25em] text-amber-400 mb-3">NOT ANOTHER DOT ON A MAP</div>
+                <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white max-w-3xl leading-[1.08]">Tracking your customers will actually brag about.</h2>
+                <div class="mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="smd-card"><div class="smd-ico">🏙️</div><div class="smd-card-t">Live 3D city</div><div class="smd-card-p">Real buildings, real streets, sky and sun. Your customer sees exactly where you are.</div></div>
+                    <div class="smd-card"><div class="smd-ico">🛻</div><div class="smd-card-t">Locked to the road</div><div class="smd-card-p">The truck rides the route line and turns with the road. No jumping through buildings.</div></div>
+                    <div class="smd-card"><div class="smd-ico">🚁</div><div class="smd-card-t">Drone camera</div><div class="smd-card-p">One tap and the camera dives down, circles your truck, and follows it.</div></div>
+                    <div class="smd-card"><div class="smd-ico">📡</div><div class="smd-card-t">Dead-zone proof</div><div class="smd-card-p">Under overpasses and bad signal, the truck keeps rolling smoothly instead of freezing.</div></div>
+                </div>
+            </section>
+
+            <!-- HOW IT WORKS -->
+            <section class="w-full max-w-6xl px-4 sm:px-8 pt-16 sm:pt-24">
+                <div class="text-[11px] font-black tracking-[0.25em] text-amber-400 mb-3">HOW IT WORKS</div>
+                <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">Three taps. Done.</h2>
+                <div class="mt-8 sm:mt-10 grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+                    <div class="smd-step"><span class="smd-step-n">1</span><div class="smd-card-t">Start your broadcast</div><div class="smd-card-p">Type where you're headed and hit Start. Your truck shows up on the map.</div></div>
+                    <div class="smd-step"><span class="smd-step-n">2</span><div class="smd-card-t">Text the link</div><div class="smd-card-p">One button sends your customer a live tracking link by text.</div></div>
+                    <div class="smd-step"><span class="smd-step-n">3</span><div class="smd-card-t">They watch you roll in</div><div class="smd-card-p">Live truck, ETA, distance and speed. They can call or message you in one tap.</div></div>
+                </div>
+            </section>
+
+            <!-- iPHONE + ANDROID: add it to the home screen -->
+            <section class="w-full max-w-6xl px-4 sm:px-8 pt-16 sm:pt-24">
+                <div class="text-[11px] font-black tracking-[0.25em] text-amber-400 mb-3">IPHONE &amp; ANDROID</div>
+                <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">Put it on your home screen.</h2>
+                <p class="mt-3 text-neutral-400 text-sm sm:text-base max-w-2xl">SeeMyDriver runs right from your phone's browser. Add it to your home screen once and it opens like a regular app. Your customers don't need to do this. They just tap the link you text them.</p>
+                <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="smd-card">
+                        <div class="smd-ico">🍎</div>
+                        <div class="smd-card-t">iPhone (Safari)</div>
+                        <ol class="smd-steps">
+                            <li>Open <b>seemydriver.com</b> in <b>Safari</b></li>
+                            <li>Tap the <b>Share</b> button (the square with the arrow)</li>
+                            <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b></li>
+                            <li>Open SeeMyDriver from your home screen and sign up</li>
+                        </ol>
+                    </div>
+                    <div class="smd-card">
+                        <div class="smd-ico">🤖</div>
+                        <div class="smd-card-t">Android (Chrome)</div>
+                        <ol class="smd-steps">
+                            <li>Open <b>seemydriver.com</b> in <b>Chrome</b></li>
+                            <li>Tap the <b>⋮ menu</b> in the top corner</li>
+                            <li>Tap <b>Install app</b> or <b>Add to Home screen</b></li>
+                            <li>Open SeeMyDriver from your home screen and sign up</li>
+                        </ol>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PLANS -->
+            <section class="w-full max-w-6xl px-4 sm:px-8 pt-16 sm:pt-24">
+                <div class="text-[11px] font-black tracking-[0.25em] text-amber-400 mb-3">PRICING</div>
+                <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">One driver or a whole fleet.</h2>
+                <div class="mt-8 sm:mt-10 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="smd-plan">
+                        <div class="text-neutral-300 font-black text-sm tracking-wider">SOLO</div>
+                        <div class="mt-2 flex items-end gap-2"><span class="text-5xl font-black text-white">$0</span><span class="text-neutral-400 text-sm mb-1.5 font-semibold">free forever</span></div>
+                        <ul class="smd-list">
+                            <li>Live 3D tracking link for your customers</li>
+                            <li>Real ETA, distance and speed</li>
+                            <li>Drone camera and 3D monster truck</li>
+                            <li>Text the link in one tap</li>
+                        </ul>
+                        <button onclick="window.switchView('register-view')" class="w-full bg-white/10 hover:bg-white/15 text-white font-black text-sm py-4 rounded-2xl border border-white/15 cursor-pointer">Start Free →</button>
+                    </div>
+                    <div class="smd-plan smd-plan-gold">
+                        <div class="flex items-center justify-between"><div class="text-amber-400 font-black text-sm tracking-wider">FLEET COMMAND</div><span class="text-[10px] font-black bg-amber-400 text-black px-2.5 py-1 rounded-full">FOR BUSINESSES</span></div>
+                        <div class="mt-2 flex items-end gap-2"><span class="text-5xl font-black text-white">$49</span><span class="text-neutral-400 text-sm mb-1.5 font-semibold">per month</span></div>
+                        <ul class="smd-list">
+                            <li>Every truck live on one 3D map</li>
+                            <li>Dispatch jobs and text drivers their route</li>
+                            <li>Cinematic fleet view and drone follow</li>
+                            <li>Everything in Solo</li>
+                        </ul>
+                        <button onclick="window.checkFleetAccessAndSwitch()" class="smd-cta w-full bg-amber-400 hover:bg-amber-300 text-black font-black text-sm py-4 rounded-2xl cursor-pointer">Get Fleet Command →</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- WHITE LABEL -->
+            <section class="w-full max-w-6xl px-4 sm:px-8 pt-16 sm:pt-24">
+                <div class="smd-wl rounded-3xl p-6 sm:p-12">
+                    <div class="flex flex-col lg:flex-row gap-8 lg:gap-12 lg:items-center">
+                        <div class="flex-1">
+                            <div class="text-[11px] font-black tracking-[0.25em] text-amber-400 mb-3">WHITE LABEL</div>
+                            <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">Make it <span class="smd-gold-text">your</span> tracking app.</h2>
+                            <p class="mt-4 text-neutral-300 text-sm sm:text-base leading-relaxed max-w-xl">Your customers never see our name. They see <b class="text-white">your logo, your colors, and your trucks</b> rolling through the city on their screen. It looks like you built your own app, and it makes your company look like the big guys.</p>
+                            <ul class="smd-list" style="margin-bottom:0">
+                                <li>Your company name and logo on every tracking page</li>
+                                <li>Your brand colors on the map, buttons and route</li>
+                                <li>Your trucks: pick the vehicle and paint it your colors</li>
+                                <li>Your name in the text message your customer gets</li>
+                                <li>We set it all up for you. Nothing for you to design</li>
+                                <li>Everything in Fleet Command included</li>
+                            </ul>
+                        </div>
+                        <div class="lg:w-[340px] shrink-0 smd-plan smd-plan-gold">
+                            <div class="flex items-center justify-between"><div class="text-amber-400 font-black text-sm tracking-wider">YOUR BRAND</div><span class="text-[10px] font-black bg-amber-400 text-black px-2.5 py-1 rounded-full">WHITE LABEL</span></div>
+                            <div class="mt-2 flex items-end gap-2"><span class="text-5xl font-black text-white">$99</span><span class="text-neutral-400 text-sm mb-1.5 font-semibold">per month</span></div>
+                            <p class="text-neutral-400 text-sm mt-2 mb-5">Send us your logo and colors. We'll have your branded tracking ready to show your customers.</p>
+                            <a href="/cdn-cgi/l/email-protection#ea8e83999a8b9e8982aa998f8f87938e98839c8f98c4898587d5999f88808f899ed7bd82839e8fcfd8daa68b888f86cfd8dab98f8fa793ae98839c8f98cc8b879ad188858e93d7a985879a8b8493cfd8da848b878fcfd9abcfdaabba8285848fcfd9abcfdaaba2859dcfd8da878b8493cfd8da9e989f898199cfd9abcfdaab" class="smd-cta block text-center w-full bg-amber-400 hover:bg-amber-300 text-black font-black text-sm py-4 rounded-2xl cursor-pointer">Brand It For My Business →</a>
+                            <div class="mt-3 text-center text-xs text-neutral-400">or email <a href="/cdn-cgi/l/email-protection#e5818c96958491868da5968080889c81978c938097cb868a88" class="text-amber-400 font-bold"><span class="__cf_email__" data-cfemail="f99d908a89988d9a91b98a9c9c94809d8b908f9c8bd79a9694">[email&#160;protected]</span></a></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FINAL CTA -->
+            <section class="w-full max-w-6xl px-4 sm:px-8 py-16 sm:py-24">
+                <div class="smd-final rounded-3xl px-6 py-12 sm:p-16 text-center">
+                    <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">Your customers will stop calling.<br><span class="smd-gold-text">They'll just watch.</span></h2>
+                    <p class="mt-4 text-neutral-400 text-sm">Questions? Email <a href="/cdn-cgi/l/email-protection#197d706a69786d7a71596a7c7c74607d6b706f7c6b377a7674" class="text-amber-400 font-bold"><span class="__cf_email__" data-cfemail="d7b3bea4a7b6a3b4bf97a4b2b2baaeb3a5bea1b2a5f9b4b8ba">[email&#160;protected]</span></a></p>
+                    <div class="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
+                        <button onclick="window.switchView('register-view')" class="smd-cta bg-amber-400 hover:bg-amber-300 text-black font-black text-base py-4 px-10 rounded-2xl cursor-pointer">Get Started Free →</button>
+                        <button onclick="window.switchView('signin-view')" class="bg-black/50 hover:bg-black/70 text-white font-bold text-base py-4 px-10 rounded-2xl border border-white/15 cursor-pointer">Sign In</button>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <!-- SIGN IN VIEW -->
@@ -204,13 +552,18 @@
                     <p class="text-xs sm:text-sm text-neutral-400">Sign in with your email and password to access your live broadcast.</p>
                 </div>
                 <div class="flex flex-col gap-5">
+                    <button type="button" class="smd-google-btn w-full bg-white hover:bg-neutral-100 text-neutral-900 font-bold text-sm py-3.5 rounded-2xl cursor-pointer flex items-center justify-center gap-3"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
+                    <div class="flex items-center gap-3 text-[11px] text-neutral-500 font-bold"><span class="flex-1 h-px bg-neutral-800"></span>OR<span class="flex-1 h-px bg-neutral-800"></span></div>
                     <div class="flex flex-col gap-2">
                         <label class="text-[11px] font-black uppercase tracking-wider text-neutral-300">Email Address</label>
                         <input type="email" id="signin-email" placeholder="driver@business.com" class="w-full bg-neutral-900 border border-neutral-800 rounded-2xl px-4.5 py-3.5 text-sm text-white focus:outline-none focus:border-amber-400">
                     </div>
                     <div class="flex flex-col gap-2">
                         <label class="text-[11px] font-black uppercase tracking-wider text-neutral-300">Password</label>
-                        <input type="password" id="signin-password" placeholder="••••••••" class="w-full bg-neutral-900 border border-neutral-800 rounded-2xl px-4.5 py-3.5 text-sm text-white focus:outline-none focus:border-amber-400">
+                        <div class="relative">
+                            <input type="password" id="signin-password" placeholder="••••••••" class="w-full bg-neutral-900 border border-neutral-800 rounded-2xl pl-4 pr-14 py-3.5 text-sm text-white focus:outline-none focus:border-amber-400">
+                            <button type="button" class="smd-eye" data-for="signin-password" aria-label="Show password">&#128065;</button>
+                        </div>
                     </div>
                     <button onclick="window.handleSignIn()" class="w-full bg-amber-400 hover:bg-amber-300 text-black font-black text-sm py-4 rounded-2xl transition cursor-pointer">Sign In to Broadcast →</button>
                 </div>
@@ -222,115 +575,166 @@
             <div class="w-full bg-[#12141c] border border-neutral-800 rounded-3xl p-8 shadow-2xl flex flex-col gap-6 text-left">
                 <h2 class="text-2xl font-black text-white">Get Started Free</h2>
                 <div class="flex flex-col gap-4">
+                    <button type="button" class="smd-google-btn w-full bg-white hover:bg-neutral-100 text-neutral-900 font-bold text-sm py-3.5 rounded-2xl cursor-pointer flex items-center justify-center gap-3"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
+                    <div class="flex items-center gap-3 text-[11px] text-neutral-500 font-bold"><span class="flex-1 h-px bg-neutral-800"></span>OR<span class="flex-1 h-px bg-neutral-800"></span></div>
                     <input type="email" id="reg-email" placeholder="driver@business.com" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white">
-                    <input type="password" id="reg-password" placeholder="••••••••" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white">
+                    <div class="relative">
+                        <input type="password" id="reg-password" placeholder="Password (6+ characters)" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl pl-4 pr-14 py-3 text-sm text-white">
+                        <button type="button" class="smd-eye" data-for="reg-password" aria-label="Show password">&#128065;</button>
+                    </div>
                     <button onclick="window.handleRegister()" class="w-full bg-amber-400 text-black font-black text-sm py-3.5 rounded-xl cursor-pointer">Create Free Account →</button>
                 </div>
             </div>
         </div>
 
         <!-- JOB SETUP VIEW -->
-        <div id="job-setup-view" class="app-view w-full max-w-xl flex flex-col items-center p-4 sm:p-6 my-auto" style="display: none;">
-            <div class="w-full max-w-md mx-auto mb-4">
-                <button onclick="window.checkFleetAccessAndSwitch()" class="w-full bg-gradient-to-r from-amber-500/20 to-amber-400/10 border border-amber-400/40 text-amber-400 text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-between cursor-pointer">
-                    <span>🚀 Switch to Fleet Command</span>
-                    <span class="text-[10px] bg-amber-400 text-black px-2 py-0.5 rounded-full font-black">UPGRADE</span>
+        <!-- JOB SETUP VIEW (Solo v2) -->
+        <div id="job-setup-view" class="app-view w-full flex flex-col items-center sv-wrap" style="display: none;">
+            <div class="sv-col">
+                <button type="button" onclick="window.checkFleetAccessAndSwitch()" class="sv-up">
+                    <span>🚀 Run a whole crew? <b>Switch to Fleet Command</b></span>
+                    <i>UPGRADE</i>
                 </button>
-            </div>
-            <div class="w-full bg-[#12141c] border border-neutral-800 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col gap-6 text-left">
-                <div class="flex items-center justify-between">
-                    <span class="bg-amber-400/10 border border-amber-400/20 text-amber-300 font-bold text-xs py-1.5 px-4 rounded-full">📝  STEP 1 OF 2: JOB SETUP</span>
-                    <button onclick="window.handleSignOut()" class="text-xs text-neutral-400 hover:text-amber-400 font-bold cursor-pointer">Sign Out 🚪</button>
-                </div>
-                <div class="flex flex-col gap-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="flex flex-col gap-1.5">
-                            <label class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Driver Name</label>
-                            <input type="text" id="job-driver-name" placeholder="Driver Name" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400">
-                        </div>
-                        <div class="flex flex-col gap-1.5">
-                            <label class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Driver Phone</label>
-                            <input type="tel" id="job-driver-phone" placeholder="(555) 000-0000" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400">
+                <div class="sv-card">
+                    <div class="sv-top">
+                        <div><h2>New job</h2><p>Three quick steps, then hit Start.</p></div>
+                        <button type="button" onclick="window.handleSignOut()" class="sv-out">Sign out</button>
+                    </div>
+                    <div class="sv-sec">
+                        <h3><i>1</i> You</h3>
+                        <div class="sv-row">
+                            <label class="sv-f"><span>Your name</span><input type="text" id="job-driver-name" class="sv-in" placeholder="Sonny" autocomplete="name" enterkeyhint="next"></label>
+                            <label class="sv-f"><span>Your phone</span><input type="tel" inputmode="tel" id="job-driver-phone" class="sv-in" placeholder="(832) 555-0100" autocomplete="tel" enterkeyhint="next"></label>
                         </div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="flex flex-col gap-1.5">
-                            <label class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Client Name</label>
-                            <input type="text" id="job-cust-name" placeholder="John Smith" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400">
-                        </div>
-                        <div class="flex flex-col gap-1.5">
-                            <label class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Client Mobile Number</label>
-                            <input type="tel" id="job-cust-phone" placeholder="(555) 000-0000" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400">
+                    <div class="sv-sec">
+                        <h3><i>2</i> Customer <small>so you can text them the link</small></h3>
+                        <div class="sv-row">
+                            <label class="sv-f"><span>Customer name</span><input type="text" id="job-cust-name" class="sv-in" placeholder="John Smith" autocomplete="off" enterkeyhint="next"></label>
+                            <label class="sv-f"><span>Customer mobile</span><input type="tel" inputmode="tel" id="job-cust-phone" class="sv-in" placeholder="(281) 555-0142" autocomplete="off" enterkeyhint="next"></label>
                         </div>
                     </div>
-                    <div class="flex flex-col gap-1.5 relative">
-                        <label class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Destination Address *</label>
-                        <input type="text" id="job-cust-address" placeholder="Enter street address..." oninput="window.handleAddressInput(this.value)" class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400" autocomplete="off">
-                        <div id="address-suggestions" class="hidden absolute top-full left-0 right-0 mt-1.5 bg-[#161923] border border-neutral-800 rounded-xl shadow-2xl max-h-56 overflow-y-auto z-50"></div>
+                    <div class="sv-sec">
+                        <h3><i>3</i> Where to?</h3>
+                        <div class="sv-f" style="position:relative">
+                            <span>Destination address <b>*</b></span>
+                            <input type="text" id="job-cust-address" class="sv-in" placeholder="Start typing the address…" oninput="window.handleAddressInput(this.value)" autocomplete="off" enterkeyhint="search">
+                            <div id="address-suggestions" class="hidden absolute top-full left-0 right-0 mt-1.5 bg-[#161923] border border-neutral-800 rounded-xl shadow-2xl max-h-64 overflow-y-auto z-50"></div>
+                        </div>
                     </div>
-                    <button onclick="window.launchLiveBroadcast()" class="w-full bg-amber-400 hover:bg-amber-300 text-black font-black text-sm py-4 rounded-2xl cursor-pointer flex items-center justify-center gap-2"><span>Start Cloud Broadcast</span> 🚀</button>
+                    <button type="button" onclick="window.launchLiveBroadcast()" class="sv-go"><span>Start Cloud Broadcast</span> 🚀</button>
+                    <p class="sv-note">Your customer gets a live 3D map of your truck. No app for them to download.</p>
                 </div>
             </div>
         </div>
 
-        <!-- ACTIVE BROADCAST VIEW -->
-        <div id="active-broadcast-view" class="app-view w-full flex-1 flex flex-col items-center p-3 sm:p-6 gap-4" style="display: none;">
-            <div class="w-full max-w-4xl h-[450px] bg-neutral-900 border border-neutral-800 rounded-3xl relative shadow-2xl flex flex-col overflow-hidden">
-                <div id="driver-map-container" class="w-full h-full rounded-3xl overflow-hidden z-10"></div>
-                <div id="driver-gps-badge" class="smd-gps-badge absolute top-3 left-3 z-20 bg-black/85 border border-neutral-800 rounded-xl px-3 py-1 font-mono text-[11px] font-bold text-amber-400 pointer-events-none">GPS: searching…</div>
-                <button type="button" id="driver-3d-btn" onclick="window.toggleDriver3D()" class="absolute top-3 right-14 z-20 bg-[#12141c]/95 border border-neutral-800 text-amber-400 font-bold text-xs px-3 py-2 rounded-xl cursor-pointer">🌐 3D: ON</button>
-            </div>
-            <div class="w-full max-w-4xl flex flex-col gap-3">
-                <button onclick="window.textTrackingLink()" class="w-full bg-emerald-500 text-black font-black text-sm py-4 rounded-2xl cursor-pointer">💬 Text Tracking Link to Client</button>
-                <button onclick="window.copyTrackingLink()" class="w-full bg-neutral-900 border border-neutral-800 text-white font-bold text-sm py-3.5 rounded-2xl cursor-pointer">📋 Copy Link to Clipboard</button>
-                <button onclick="window.endBroadcastAndHome()" class="w-full bg-neutral-900 border border-neutral-800 text-neutral-300 font-bold text-sm py-3.5 rounded-2xl cursor-pointer">← End Broadcast & New Job</button>
+        <!-- ACTIVE BROADCAST VIEW (Solo v2) -->
+        <div id="active-broadcast-view" class="app-view w-full flex-1 flex flex-col items-center sv-wrap" style="display: none;">
+            <div class="sv-col sv-wide">
+                <div class="sv-live"><span class="sv-dot"></span> You're live <small>Keep this screen open on the drive</small></div>
+                <div class="sv-mapbox">
+                    <div id="driver-map-container" class="w-full h-full z-10"></div>
+                    <div id="driver-gps-badge" style="max-width:calc(100% - 80px)" class="smd-gps-badge truncate absolute top-3 left-3 z-20 bg-black/85 border border-neutral-800 rounded-xl px-3 py-1.5 font-mono text-[11px] font-bold text-amber-400 pointer-events-none">GPS: searching…</div>
+                    <button type="button" id="driver-3d-btn" onclick="window.toggleDriver3D()" class="sv-mbtn" style="position:absolute;top:50px;left:12px;z-index:20">🌐 3D: ON</button>
+                    <div class="sv-zoom"><button type="button" id="svZin" aria-label="Zoom in">+</button><button type="button" id="svZout" aria-label="Zoom out">−</button></div>
+                    <div class="sv-mctrl">
+                        <button type="button" class="sv-mbtn" id="svDrone">🚁 Drone</button>
+                        <button type="button" class="sv-mbtn" id="svCenter">◎ Center</button>
+                        <button type="button" class="sv-mbtn" id="svFit">⤢ Fit</button>
+                    </div>
+                </div>
+                <div class="sv-acts">
+                    <button type="button" onclick="window.textTrackingLink()" class="sv-go">💬 Text tracking link to customer</button>
+                    <div class="sv-row">
+                        <button type="button" onclick="window.copyTrackingLink()" class="sv-alt">📋 Copy link</button>
+                        <button type="button" onclick="window.endBroadcastAndHome()" class="sv-alt sv-end">■ End &amp; new job</button>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <!-- CUSTOMER TRACKING VIEW -->
-        <div id="customer-view" class="app-view w-full flex-1 flex flex-col items-center p-3 sm:p-6 gap-4" style="display: none;">
-            <div class="w-full max-w-4xl bg-[#12141c] border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
-                <div class="flex items-start justify-between gap-3">
-                    <span id="cust-driver-header" style="color:#facc15;" class="text-lg sm:text-xl font-black leading-snug">Connecting to driver...</span>
-                    <span id="cust-status-pill" class="shrink-0 bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-bold px-3 py-1 rounded-full">Connecting</span>
-                </div>
-                <div class="grid grid-cols-3 gap-2 text-center bg-neutral-950/70 border border-neutral-800/80 rounded-xl p-2.5">
-                    <div>
-                        <div class="text-[11px] uppercase tracking-wider text-neutral-400">ETA</div>
-                        <div id="cust-eta-sub" class="text-sm font-black text-amber-400">--</div>
-                    </div>
-                    <div>
-                        <div class="text-[11px] uppercase tracking-wider text-neutral-400">Distance</div>
-                        <div id="cust-distance" class="text-sm font-black text-white">--</div>
-                    </div>
-                    <div>
-                        <div class="text-[11px] uppercase tracking-wider text-neutral-400">Speed</div>
-                        <div id="cust-speed" class="text-sm font-black text-emerald-400">0 mph</div>
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <a id="cust-call-btn" href="tel:" class="flex-1 min-w-[110px] text-center bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl transition">Call Driver</a>
-                    <a id="cust-msg-btn" href="sms:" class="flex-1 min-w-[110px] text-center bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl transition">Message</a>
-                    <button type="button" onclick="if(typeof window.recenterCustomerMap==='function')window.recenterCustomerMap()" class="bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl cursor-pointer transition">Re-Center</button>
-                    <button type="button" onclick="if(typeof window.fitCustomerMap==='function')window.fitCustomerMap()" class="bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl cursor-pointer transition">Fit Both</button>
-                </div>
-                <button type="button" onclick="if(typeof window.playCustomerAudio==='function')window.playCustomerAudio()" class="w-full bg-amber-400 hover:bg-amber-300 text-black font-black text-sm py-3 px-4 rounded-xl cursor-pointer transition">Voice Update</button>
+        <!-- CUSTOMER TRACKING VIEW (v2: full-screen live 3D map, blinking SeeMyDriver eyes, Zoom + Drone) -->
+        <div id="customer-view" class="app-view" style="display: none;">
+            <div class="cv-map"><div id="customer-map-container"></div></div>
+            <div class="cv-clouds"></div>
+
+            <header class="cv-bar">
+                <svg class="cv-eyes" viewBox="0 0 64 64" aria-label="SeeMyDriver">
+                    <defs>
+                        <clipPath id="cvEyeL"><ellipse cx="22.5" cy="32" rx="10.5" ry="13.5"/></clipPath>
+                        <clipPath id="cvEyeR"><ellipse cx="41.5" cy="32" rx="10.5" ry="13.5"/></clipPath>
+                        <linearGradient id="cvBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset=".5" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
+                    </defs>
+                    <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#cvBg)"/>
+                    <g transform="translate(32 32) scale(1.16) translate(-32 -32)">
+                    <g clip-path="url(#cvEyeL)">
+                        <ellipse cx="22.5" cy="32" rx="10.5" ry="13.5" fill="#fff"/>
+                        <g class="pupils"><circle cx="22.5" cy="34" r="5.4" fill="#0b0d12"/><circle cx="24.4" cy="31.6" r="1.6" fill="#fff"/></g>
+                        <rect class="lid" x="11" y="18" width="23" height="28" fill="#f59e0b"/>
+                    </g>
+                    <g clip-path="url(#cvEyeR)">
+                        <ellipse cx="41.5" cy="32" rx="10.5" ry="13.5" fill="#fff"/>
+                        <g class="pupils"><circle cx="41.5" cy="34" r="5.4" fill="#0b0d12"/><circle cx="43.4" cy="31.6" r="1.6" fill="#fff"/></g>
+                        <rect class="lid" x="30" y="18" width="23" height="28" fill="#f59e0b"/>
+                    </g>
+                    <ellipse cx="22.5" cy="32" rx="10.5" ry="13.5" fill="none" stroke="#0b0d12" stroke-width="2.4"/>
+                    <ellipse cx="41.5" cy="32" rx="10.5" ry="13.5" fill="none" stroke="#0b0d12" stroke-width="2.4"/>
+                    </g>
+                </svg>
+                <div class="cv-brand"><b>See<span>MyDriver</span></b><small>LIVE TRACKING</small></div>
+                <div class="cv-pill" id="cvPill"><i></i><span id="cvPillTxt">CONNECTING</span></div>
+                <span id="cust-status-pill" hidden>Connecting</span>
+            </header>
+
+            <div class="cv-ctrl">
+                <button type="button" id="cvDrone">🚁 Drone</button>
+                <button type="button" id="cvRecenter">◎ Re-center</button>
+                <button type="button" id="cvFit">⤢ Fit both</button>
             </div>
-            <div class="w-full max-w-4xl h-[450px] bg-neutral-900 border border-neutral-800 rounded-3xl relative shadow-2xl flex flex-col overflow-hidden">
-                <div id="customer-map-container" class="w-full h-full rounded-3xl overflow-hidden z-10"></div>
-            </div>
+            <div class="cv-zoom"><button type="button" id="cvZin" aria-label="Zoom in">+</button><button type="button" id="cvZout" aria-label="Zoom out">−</button></div>
+            <div class="cv-toast" id="cvToast"></div>
+
+            <section class="cv-sheet">
+                <div class="cv-grab"></div>
+                <div class="cv-crew">
+                    <div class="cv-av" id="cvAv">👀</div>
+                    <div style="min-width:0">
+                        <h2 id="cust-driver-header">Connecting to driver...</h2>
+                        <p id="cvSub">Getting the live location…</p>
+                    </div>
+                </div>
+                <div class="cv-eta">
+                    <div class="big"><small>ARRIVING IN</small><b id="cust-eta-sub">--</b></div>
+                    <div><small>DISTANCE</small><b id="cust-distance">--</b></div>
+                    <div class="spd"><small>SPEED</small><b id="cust-speed">0 mph</b></div>
+                </div>
+                <div class="cv-steps" id="cvSteps">
+                    <div class="cv-step on now"><div class="cv-dot">🛻</div><span>On the way</span></div>
+                    <div class="cv-step"><div class="cv-dot">⏱️</div><span>Almost there</span></div>
+                    <div class="cv-step"><div class="cv-dot">📍</div><span>Arrived</span></div>
+                </div>
+                <div class="cv-msg" id="cvMsg">Connecting to your driver's live location…</div>
+                <div class="cv-dest" id="cvDestRow" hidden><span>📍</span><span><b id="cvDest"></b></span></div>
+                <div class="cv-btns">
+                    <a id="cust-call-btn" href="tel:">📞 Call</a>
+                    <a id="cust-msg-btn" href="sms:">💬 Message</a>
+                </div>
+                <button type="button" class="cv-voice" onclick="if(typeof window.playCustomerAudio==='function')window.playCustomerAudio()">🔊 Voice update</button>
+                <div class="cv-foot">Live tracking by <b>SeeMyDriver</b></div>
+            </section>
         </div>
 
     </main>
 
     <footer class="w-full border-t border-neutral-900 py-6 text-center text-xs text-neutral-500 flex flex-col gap-1">
         <div>© 2026 SeeMyDriver. All rights reserved. Secure Cloud GPS Telemetry.</div>
+        <div><a href="/cdn-cgi/l/email-protection#94f0fde7e4f5e0f7fcd4e7f1f1f9edf0e6fde2f1e6baf7fbf9" class="text-amber-400 font-bold"><span class="__cf_email__" data-cfemail="cbafa2b8bbaabfa8a38bb8aeaea6b2afb9a2bdaeb9e5a8a4a6">[email&#160;protected]</span></a></div>
         <div class="font-bold text-neutral-400">Developed & Architected by Julius Jones</div>
     </footer>
 
-    <script>window.__smdLandingVisible=function(){var l=document.getElementById("landing-view");return !!(l&&l.offsetParent!==null);};</script>
+    <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>window.__smdLandingVisible=function(){var l=document.getElementById("landing-view");return !!(l&&l.offsetParent!==null);};</script>
     <script src="js/app.js?v=77"></script>
-    <script src="js/tracker.js?v=85"></script>
+    <script src="js/tracker.js?v=91"></script>
 <script>
 window.soloRecenterMap = function() {
   try {
@@ -465,8 +869,9 @@ window.soloFitBoth = function() {
 <script id="smd-landing-preview-clean">
 (function() {
   const DEFAULT_TOKEN = window.MAPBOX_TOKEN || 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
-  const START_LNG_LAT = [-95.3498, 29.9979];
-  const END_LNG_LAT = [-95.4446, 29.9854];
+  // downtown Houston: EaDo -> through the skyscrapers -> Allen Parkway
+  const START_LNG_LAT = [-95.3505, 29.7505];
+  const END_LNG_LAT = [-95.3845, 29.7615];
   let previewInitialized = false;
 
   function hasGarbledChars(str) {
@@ -588,15 +993,19 @@ window.soloFitBoth = function() {
     const S3 = window.SMD3D || null;
     const map = new mapboxgl.Map({
       container: container,
-      style: S3 ? S3.STYLE : 'mapbox://styles/mapbox/streets-v12',
+      style: S3 ? S3.STYLE : 'https://tiles.openfreemap.org/styles/liberty',
       center: [-95.397, 29.991],
-      zoom: S3 ? 18.1 : 12.2,
-      pitch: S3 ? 60 : 0,
-      maxPitch: 70,
-      interactive: true
+      zoom: S3 ? 18.7 : 12.2,
+      pitch: S3 ? 76 : 0,
+      maxPitch: 80,
+      interactive: false
     });
     if (S3) S3.dress(map);
     window.__smdPreviewMap = map;
+    // the landing page can be hidden while the map loads (0 size) - redraw as soon as it has a real size
+    try { new ResizeObserver(() => { try { map.resize(); } catch (e) {} }).observe(container); } catch (e) {}
+    [300, 1000, 2500].forEach((ms) => setTimeout(() => { try { map.resize(); } catch (e) {} }, ms));
+    map.on('load', () => { container.classList.add('smd-map-ready'); });
     const mapReady = new Promise((res) => map.on('load', res));
 
     const coords = await fetchRoadCoords(mapboxgl.accessToken);
@@ -611,6 +1020,16 @@ window.soloFitBoth = function() {
       }
       if (S3) {
         S3.routeLayers(map, 'smd-preview-route', 'smd-preview-route-line');
+        try {
+          const W = (a, b) => ['interpolate', ['exponential', 2], ['zoom'], 14, a, 19, b];
+          map.setPaintProperty('smd-preview-route-line-glow', 'line-width', W(10, 90));
+          map.setPaintProperty('smd-preview-route-line-glow', 'line-opacity', 0.35);
+          map.setPaintProperty('smd-preview-route-line-casing', 'line-width', W(6, 40));
+          map.setPaintProperty('smd-preview-route-line-casing', 'line-opacity', 0.55);
+          map.setPaintProperty('smd-preview-route-line', 'line-width', W(4, 26));
+          map.setPaintProperty('smd-preview-route-line', 'line-opacity', 0.78);
+          map.setPaintProperty('smd-preview-route-line-dash', 'line-width', W(0.8, 4));
+        } catch (e) {}
         // live demo: the 3D truck drives the gold route, drone camera behind it
         const R = Math.PI / 180;
         const segM = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos(a[1] * R) * 111320, (b[1] - a[1]) * 110574);
@@ -624,24 +1043,55 @@ window.soloFitBoth = function() {
           const t = (m - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = coords[lo], b = coords[hi];
           return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
         };
-        const truck = S3.vehicleMarker(map, { kind: window.SMD_VEHICLE_KIND || 'monster', colors: window.SMD_VEHICLE_COLORS || null });
-        let m = L * 0.08, last = performance.now();
-        const dr = S3.drone(map, { zoom: 18.1, pitch: 60 });
-        dr.button();
-        setInterval(() => { if (container.offsetParent && !dr.touring()) dr.tour(); }, 22000);
+        if (S3.cinematic) S3.cinematic(map);   // sunset sky, golden light, lit windows
+        // your truck, drawn big so it reads from across the room
+        const truck = S3.vehicleMarker(map, { kind: window.SMD_VEHICLE_KIND || 'monster', colors: window.SMD_VEHICLE_COLORS || null, scale: 0.9 });
+        if (S3.headlights) S3.headlights(map, truck);
+        let m = L * 0.08, camB = null, last = performance.now();
+        const roadB = (mm) => bearingBetween(at(mm - 6), at(mm + 10));
+        const off = (S3.offset || ((p) => p));
         const first = at(m);
-        truck.setLngLat(first).setRotation(bearingBetween(first, at(m + 8)));
-        map.jumpTo({ center: first, bearing: bearingBetween(first, at(m + 8)) });
-        map.once('idle', () => { try { S3.plantTrees(map, coords, at(m), 1600); } catch (e) {} });
+        truck.setLngLat(first).setRotation(roadB(m));
+        // oncoming traffic in the other lane (so the city feels alive)
+        const CARS = [
+          { kind: 'van', colors: { body: '#dc2626', accent: '#ffffff', trim: '#111111' } },
+          { kind: 'pickup', colors: { body: '#e5e7eb', cab: '#cbd5e1', accent: '#1f2937', pin: '#1f2937' } },
+          { kind: 'van', colors: { body: '#1d4ed8', accent: '#fbbf24', trim: '#0b0d12' } },
+          { kind: 'pickup', colors: { body: '#14532d', cab: '#0f3d21', accent: '#d1d5db', pin: '#d1d5db' } }
+        ].map((c, i) => ({ v: S3.vehicleMarker(map, { kind: c.kind, colors: c.colors, scale: 0.8 }), m: m + 140 + i * 230, speed: 8 + i * 1.5 }));
+        const sign = S3.billboard ? S3.billboard(map, 'BE SOMEONE', 'HOUSTON') : null;
+        const placeSign = () => { if (!sign) return; const sm = m + 260; sign.place(off(at(sm), roadB(sm), 0, 26), roadB(sm)); sign.m = sm; };
+        placeSign();
+        const plantProps = () => {
+          try { S3.plantTrees(map, coords, at(m), 1600); } catch (e) {}
+          try { if (S3.streetProps) S3.streetProps(map, coords, { scale: 1.1, side: 12 }); } catch (e) {}
+        };
+        setTimeout(plantProps, 2500); setTimeout(plantProps, 7000);
+        // frame the truck in the OPEN part of the screen (right side on computers, top on phones), never under the headline
+        const framing = () => {
+          const w = container.clientWidth || 1, h = container.clientHeight || 1;
+          return w >= 768 ? { left: Math.round(w * 0.44), right: 0, top: Math.round(h * 0.08), bottom: Math.round(h * 0.06) }
+                          : { left: 0, right: 0, top: 0, bottom: Math.round(h * 0.46) };
+        };
         const drive = (now) => {
           requestAnimationFrame(drive);
           const dt = Math.min(0.1, (now - last) / 1000); last = now;
           if (!container.offsetParent) return;
-          m += 12.5 * dt;
-          const p = at(m), brg = bearingBetween(at(m - 6), at(m + 10));
+          m += 6 * dt;                                   // slow cruise (~13 mph)
+          const p = at(m), brg = roadB(m);
           truck.setLngLat(p).setRotation(brg);
+          CARS.forEach((c) => {
+            c.m -= c.speed * dt;
+            if (c.m < m - 160) c.m = m + 380 + Math.random() * 420;   // passed us: respawn up ahead
+            const cb = roadB(c.m);
+            c.v.setLngLat(off(at(c.m), cb, 0, -11)).setRotation((cb + 180) % 360);
+          });
+          if (sign && sign.m != null && m > sign.m + 60) placeSign();   // billboard keeps coming up ahead
           S3.keepTrees(map, coords, p);
-          dr.track({ lng: p[0], lat: p[1], bearing: brg });
+          camB = camB == null ? brg : (camB + (((brg - camB + 540) % 360) - 180) * (1 - Math.exp(-dt / 1.1)) + 360) % 360;
+          // slow drone sway around the truck so the buildings swing past
+          const sway = 32 * Math.sin(now / 7500);
+          map.jumpTo({ center: p, bearing: (camB + sway + 360) % 360, pitch: 76, zoom: 18.7, padding: framing() });
         };
         requestAnimationFrame(drive);
         map.resize();
@@ -746,65 +1196,7 @@ window.soloFitBoth = function() {
   window.addEventListener('load', showLandingDefault);
 })();
 </script>
-<script id="smd-landing-3d-buildings-layer">
-(function() {
-  function applyLanding3D(map) {
-    if (window.SMD3D) return; // the 3D city look handles this now
-    try {
-      if (!map || typeof map.getStyle !== 'function' || typeof map.addLayer !== 'function') return;
-      if (typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded()) {
-        if (typeof map.once === 'function') map.once('load', () => applyLanding3D(map));
-        return;
-      }
-      if (typeof map.easeTo === 'function') {
-        map.easeTo({ pitch: 55, zoom: 16, duration: 400 });
-      }
-      if (map.getLayer && map.getLayer('smd-landing-3d-buildings')) return;
-      const style = map.getStyle();
-      const layers = (style && style.layers) || [];
-      const labelLayer = layers.find((l) => l.type === 'symbol' && l.layout && l.layout['text-field']);
-      const compositeSource = style && style.sources && style.sources.composite ? 'composite' : null;
-      if (!compositeSource) return;
 
-      map.addLayer({
-        id: 'smd-landing-3d-buildings',
-        source: compositeSource,
-        'source-layer': 'building',
-        filter: ['==', 'extrude', 'true'],
-        type: 'fill-extrusion',
-        minzoom: 13,
-        paint: {
-          'fill-extrusion-color': '#94a3b8',
-          'fill-extrusion-height': ['coalesce', ['get', 'height'], 16],
-          'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0],
-          'fill-extrusion-opacity': 0.88
-        }
-      }, labelLayer ? labelLayer.id : undefined);
-    } catch (e) {}
-  }
-
-  setInterval(() => {
-    try {
-      const host = document.getElementById('landing-preview-map') || document.getElementById('smd-landing-preview-stage');
-      if (!host) return;
-      const maps = [];
-      if (window.__smdPreviewMap) maps.push(window.__smdPreviewMap);
-      if (window.__smdSoloMap) maps.push(window.__smdSoloMap);
-      if (Array.isArray(window.__smdSoloMaps)) {
-        window.__smdSoloMaps.forEach((m) => { if (m && maps.indexOf(m) === -1) maps.push(m); });
-      }
-      maps.forEach((m) => {
-        try {
-          const c = typeof m.getContainer === 'function' ? m.getContainer() : null;
-          if (c && (c.id === 'landing-preview-map' || c.id === 'smd-landing-preview-stage' || (c.closest && c.closest('#landing-view')))) {
-            applyLanding3D(m);
-          }
-        } catch (e) {}
-      });
-    } catch (e) {}
-  }, 600);
-})();
-</script>
 <script id="smd-landing-cta-card-spacing">
 (function() {
   function separateCtaAndCard() {
@@ -943,8 +1335,14 @@ window.soloFitBoth = function() {
       const box = document.createElement("div");
       box.id = "smd-apk-gate-box";
       box.className = "mt-4 p-4 rounded-2xl bg-[#12141c] border border-amber-400/35 text-neutral-200 text-xs flex flex-col gap-3 shadow-lg";
-      box.innerHTML = '<div class="flex items-center gap-2 font-black text-amber-400 text-sm"><span>&#128064;</span><span>SeeMyDriver</span></div>' +
-        '<button type="button" onclick="if(typeof window.smdInstallSeeMyDriver===\x27function\x27)window.smdInstallSeeMyDriver()" class="w-full text-center bg-amber-400 hover:bg-amber-300 text-black font-black py-2.5 px-4 rounded-xl cursor-pointer transition">Install SeeMyDriver</button>';
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      const iosSteps = '<div class="font-bold text-white text-[13px]">Add SeeMyDriver to your home screen first:</div>' +
+        '<ol class="smd-steps" style="margin-top:4px"><li>Open this page in <b>Safari</b></li><li>Tap <b>Share</b> (square with the arrow)</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li><li>Open it from your home screen and sign up there</li></ol>';
+      const androidSteps = '<div class="font-bold text-white text-[13px]">Install SeeMyDriver on your phone first, then sign up from the app.</div>' +
+        '<button type="button" onclick="if(typeof window.smdInstallSeeMyDriver===\x27function\x27)window.smdInstallSeeMyDriver()" class="w-full text-center bg-amber-400 hover:bg-amber-300 text-black font-black py-2.5 px-4 rounded-xl cursor-pointer transition">Install SeeMyDriver</button>' +
+        '<div id="smd-install-hint" class="hidden text-neutral-300">No install popup? Tap Chrome\'s <b>&#8942; menu</b>, then <b>Install app</b> or <b>Add to Home screen</b>.</div>';
+      box.innerHTML = '<div class="flex items-center gap-2 font-black text-amber-400 text-sm"><span>&#128064;</span><span>SeeMyDriver</span></div>' + (isIOS ? iosSteps : androidSteps);
       const card = regView.querySelector('[class*="bg-[#12141c]"]') || regView.firstElementChild;
       if (card) card.appendChild(box);
     }
@@ -964,7 +1362,7 @@ window.soloFitBoth = function() {
   }
   window.handleRegister = runRegister;
   function bindRegisterBtn() {
-    const btn = document.querySelector("#register-view button");
+    const btn = document.querySelector("#register-view button:not(.smd-google-btn):not(.smd-eye)");
     if (!btn || btn.dataset.smdRegBound === "1") return;
     btn.dataset.smdRegBound = "1";
     btn.style.setProperty("pointer-events", "auto", "important");
@@ -1529,6 +1927,289 @@ window.soloFitBoth = function() {
   wrap();
   document.addEventListener('DOMContentLoaded', wrap);
   window.addEventListener('load', wrap);
+})();
+</script>
+<script id="smd-landing-demo-card">
+(function () {
+  let eta = 9, dist = 4.2;
+  setInterval(function () {
+    const sp = document.getElementById('preview-speed'), e = document.getElementById('smd-demo-eta'), d = document.getElementById('smd-demo-dist');
+    if (!sp || !sp.offsetParent) return;
+    sp.textContent = String(38 + Math.round(Math.random() * 9));
+    dist = dist <= 0.4 ? 4.2 : +(dist - 0.1).toFixed(1);
+    eta = Math.max(1, Math.round(dist * 2.1));
+    if (d) d.textContent = dist.toFixed(1) + ' mi';
+    if (e) e.textContent = eta + ' min';
+  }, 2600);
+})();
+</script>
+<script id="smd-eye-and-google">
+(function () {
+  // show / hide password
+  document.addEventListener('click', function (e) {
+    const b = e.target && e.target.closest && e.target.closest('.smd-eye');
+    if (!b) return;
+    e.preventDefault();
+    const f = document.getElementById(b.dataset.for);
+    if (!f) return;
+    const show = f.type === 'password';
+    f.type = show ? 'text' : 'password';
+    b.classList.toggle('on', show);
+    b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  });
+
+  function isStandalone() {
+    try {
+      if (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: minimal-ui)').matches) return true;
+      if (window.navigator.standalone === true) return true;
+      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) return true;
+    } catch (e) {}
+    return false;
+  }
+  // same place the email/password sign-up goes: straight into job setup in the app,
+  // or the "add to home screen" steps when they're still in the phone's browser
+  function finishGoogle(user) {
+    const email = String((user && user.email) || '').toLowerCase();
+    if (!email) return;
+    try {
+      localStorage.setItem('smd_signed_in', '1');
+      localStorage.setItem('smd_user_email', email);
+      localStorage.removeItem('smd_signed_out');
+      if (window.SafeStorage) { window.SafeStorage.setItem('smd_signed_in', '1'); window.SafeStorage.setItem('smd_user_email', email); }
+    } catch (e) {}
+    const onRegister = (function () { const r = document.getElementById('register-view'); return !!(r && r.offsetParent !== null); })();
+    if (onRegister && !isStandalone()) {
+      const em = document.getElementById('reg-email'); if (em) em.value = email;
+      const pw = document.getElementById('reg-password'); if (pw && !pw.value) pw.value = 'google-sign-in';
+      if (typeof window.handleRegister === 'function') window.handleRegister(); // shows the install steps
+      return;
+    }
+    if (typeof window.switchView === 'function') window.switchView('job-setup-view');
+  }
+  async function google(btn) {
+    const auth = (window.firebase && typeof firebase.auth === 'function') ? firebase.auth() : null;
+    if (!auth || !firebase.auth.GoogleAuthProvider) { alert('Google sign-in is not available right now.'); return; }
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const label = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.style.opacity = '.7'; }
+    try {
+      const cred = await auth.signInWithPopup(provider);
+      finishGoogle(cred && cred.user);
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (/popup-blocked|operation-not-supported|web-storage-unsupported|popup-closed-by-browser/.test(code)) {
+        try { sessionStorage.setItem('smd_google_redirect', '1'); } catch (x) {}
+        await auth.signInWithRedirect(provider); // installed home-screen app: go full page instead of a popup
+        return;
+      }
+      if (!/popup-closed-by-user|cancelled-popup-request/.test(code)) alert('Google sign-in failed: ' + (e && e.message ? e.message : code));
+    } finally {
+      if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.innerHTML = label; }
+    }
+  }
+  document.addEventListener('click', function (e) {
+    const b = e.target && e.target.closest && e.target.closest('.smd-google-btn');
+    if (!b) return;
+    e.preventDefault();
+    google(b);
+  });
+  // coming back from a full-page Google sign-in
+  try {
+    if (sessionStorage.getItem('smd_google_redirect') === '1' && window.firebase && firebase.auth) {
+      sessionStorage.removeItem('smd_google_redirect');
+      firebase.auth().getRedirectResult().then(function (r) { if (r && r.user) setTimeout(function () { finishGoogle(r.user); }, 400); }).catch(function () {});
+    }
+  } catch (e) {}
+})();
+</script>
+
+<script id="smd-theme-song">
+// SeeMyDriver theme song: the button under the theme line plays it; a small pause button
+// follows you down the page only while the song is playing.
+(function () {
+  if (document.documentElement.classList.contains('smd-cust')) return;
+  const st = document.createElement('style');
+  st.textContent =
+    '.smd-quote-t{margin:0 auto;max-width:820px;font:900 clamp(26px,4.4vw,46px)/1.12 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.02em;color:#fff;text-wrap:balance}' +
+    '.smd-song-btn{margin-top:22px;display:inline-flex;align-items:center;gap:11px;min-height:50px;padding:0 18px 0 7px;border-radius:999px;background:rgba(251,191,36,.08);color:#fde68a;' +
+    'border:1.5px solid rgba(251,191,36,.5);cursor:pointer;touch-action:manipulation;font:800 15px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:background .2s,transform .12s}' +
+    '.smd-song-btn:hover{background:rgba(251,191,36,.16)}.smd-song-btn:active{transform:scale(.97)}' +
+    '.smd-song-btn .ico{width:36px;height:36px;border-radius:50%;background:#fbbf24;color:#000;display:grid;place-items:center;font-size:14px;padding-left:2px}' +
+    '.smd-song-btn.on .ico{padding-left:0}' +
+    '.smd-song-btn .bars{display:inline-flex;gap:3px;align-items:flex-end;height:15px}' +
+    '.smd-song-btn .bars i{width:3px;height:4px;background:#fbbf24;border-radius:2px;opacity:.6}' +
+    '.smd-song-btn.on .bars i{opacity:1;animation:smdBar .9s ease-in-out infinite}' +
+    '.smd-song-btn.on .bars i:nth-child(2){animation-delay:.15s}.smd-song-btn.on .bars i:nth-child(3){animation-delay:.3s}.smd-song-btn.on .bars i:nth-child(4){animation-delay:.45s}' +
+    '@keyframes smdBar{0%,100%{height:4px}50%{height:15px}}' +
+    '#smd-song-mini{position:fixed;z-index:70;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:none;align-items:center;gap:9px;min-height:46px;padding:0 15px 0 6px;' +
+    'border-radius:999px;background:#0b0d12;color:#fff;border:1.5px solid #fbbf24;cursor:pointer;font:800 13px/1 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.55)}' +
+    '#smd-song-mini{min-height:52px;padding:0 16px 0 7px;font-size:14px;gap:10px}' +
+    '#smd-song-mini .ico{width:38px;height:38px;border-radius:50%;background:#fbbf24;color:#000;display:grid;place-items:center;font-size:12px}' +
+    '#smd-song-mini .ico.eyes{font-size:20px}' +
+    '#smd-song-mini .bars{display:inline-flex;gap:3px;align-items:flex-end;height:15px}#smd-song-mini .bars i{width:3px;height:4px;background:#fbbf24;border-radius:2px}' +
+    '#smd-song-mini.on .bars i{animation:smdBar .9s ease-in-out infinite}#smd-song-mini.on .bars i:nth-child(2){animation-delay:.15s}#smd-song-mini.on .bars i:nth-child(3){animation-delay:.3s}#smd-song-mini.on .bars i:nth-child(4){animation-delay:.45s}' +
+    '@media (prefers-reduced-motion:reduce){.smd-song-btn.on .bars i{animation:none;height:11px}}';
+  document.head.appendChild(st);
+
+  const audio = new Audio('/seemydriver-theme.mp3');
+  audio.preload = 'none';
+  const mini = document.createElement('button');
+  mini.type = 'button'; mini.id = 'smd-song-mini'; mini.setAttribute('aria-label', 'Play the SeeMyDriver theme song');
+  mini.innerHTML = '<span class="ico eyes">\uD83D\uDC40</span><span class="ico pz" style="display:none">&#10074;&#10074;</span><span class="mlbl">Play our theme</span><span class="bars"><i></i><i></i><i></i><i></i></span>';
+
+  const inline = () => document.getElementById('smd-song-inline');
+  const landing = () => typeof window.__smdLandingVisible === 'function' && window.__smdLandingVisible();
+  function paint() {
+    const on = !audio.paused;
+    const b = inline();
+    if (b) {
+      b.classList.toggle('on', on);
+      b.querySelector('.ico').innerHTML = on ? '&#10074;&#10074;' : '&#9654;';
+      b.querySelector('.lbl').textContent = on ? 'Pause the theme song' : 'Play the theme song';
+    }
+    // floating button: right there at the bottom when the page opens; it steps aside only while the big button is on screen
+    let away = true;
+    if (b) { const r = b.getBoundingClientRect(); away = r.bottom < 0 || r.top > innerHeight; }
+    mini.classList.toggle('on', on);
+    mini.querySelector('.eyes').style.display = on ? 'none' : '';
+    mini.querySelector('.pz').style.display = on ? '' : 'none';
+    mini.querySelector('.mlbl').textContent = on ? 'Pause theme' : 'Play our theme';
+    mini.style.display = landing() && away ? 'inline-flex' : 'none';
+  }
+  function toggle() { if (audio.paused) audio.play().catch(() => {}).finally(paint); else { audio.pause(); paint(); } }
+  ['play', 'pause', 'ended'].forEach((ev) => audio.addEventListener(ev, paint));
+  mini.addEventListener('click', toggle);
+  const mount = () => {
+    if (!mini.isConnected) document.body.appendChild(mini);
+    const b = inline(); if (b && !b.__smdBound) { b.__smdBound = true; b.addEventListener('click', toggle); }
+    paint();
+  };
+  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+  addEventListener('scroll', paint, { passive: true });
+  setInterval(() => { if (!landing() && !audio.paused) audio.pause(); paint(); }, 700);
+})();
+</script>
+<script id="smd-solo-v2-js">
+(function () {
+  if (document.documentElement.classList.contains('smd-cust')) return;
+  const $ = (id) => document.getElementById(id);
+  const drv = () => (typeof window.__smdDrv === 'function' ? window.__smdDrv() : null);
+  const toast = (t) => { let el = $('svToast'); if (!el) { el = document.createElement('div'); el.id = 'svToast'; el.className = 'sv-toast'; document.body.appendChild(el); } el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2400); };
+  function zoom(d) {
+    const D = drv(); if (!D || !D.map) return toast('The map is still loading');
+    const E = D.engine;
+    if (E && E.drone && E.drone.following) E.drone.zoomBy(d); else D.map.easeTo({ zoom: D.map.getZoom() + d, duration: 250 });
+  }
+  const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
+  on('svZin', () => zoom(1));
+  on('svZout', () => zoom(-1));
+  on('svDrone', () => {
+    const D = drv(), E = D && D.engine;
+    if (!E || !E.drone) return toast('Drone is ready once your truck shows up');
+    E.follow = true; window.__smdFitLockUntil = 0;
+    setTimeout(() => { try { E.drone.tour(); } catch (e) {} }, 140);
+  });
+  on('svCenter', () => { if (typeof window.recenterDriverMap === 'function') window.recenterDriverMap(); });
+  on('svFit', () => { if (typeof window.fitDriverMap === 'function') window.fitDriverMap(); });
+  setInterval(() => { const D = drv(), b = $('svDrone'); if (b) b.classList.toggle('on', !!(D && D.engine && D.engine.drone && D.engine.drone.touring && D.engine.drone.touring())); }, 300);
+  // Enter walks down the job form
+  ['job-driver-name', 'job-driver-phone', 'job-cust-name', 'job-cust-phone'].forEach((id, i, arr) => {
+    const el = $(id); if (!el) return;
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ($(arr[i + 1]) || $('job-cust-address')).focus(); } });
+  });
+  // remember the driver's own name and phone for next time
+  try {
+    ['job-driver-name', 'job-driver-phone'].forEach((id) => {
+      const el = $(id); if (!el) return;
+      const k = 'smd_v2_' + id, v = localStorage.getItem(k);
+      if (v && !el.value) el.value = v;
+      el.addEventListener('change', () => { try { localStorage.setItem(k, el.value.trim()); } catch (e) {} });
+    });
+  } catch (e) {}
+})();
+</script>
+<script id="smd-customer-v2-js">
+(function () {
+  if (!document.documentElement.classList.contains('smd-cust')) return;
+  const $ = (id) => document.getElementById(id);
+  const cust = () => (typeof window.__smdCust === 'function' ? window.__smdCust() : null);
+  const toast = (t) => { const el = $('cvToast'); if (!el) return; el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2400); };
+  const q = new URLSearchParams(location.search);
+
+  // ---- buttons ----
+  function zoom(d) {
+    const c = cust();
+    if (!c || !c.map) return toast('The map is still loading');
+    const E = c.engine;
+    if (E && E.drone && E.drone.following) E.drone.zoomBy(d);       // drone is flying: it does the zooming
+    else c.map.easeTo({ zoom: c.map.getZoom() + d, duration: 250 });
+  }
+  $('cvZin').addEventListener('click', () => zoom(1));
+  $('cvZout').addEventListener('click', () => zoom(-1));
+  $('cvDrone').addEventListener('click', () => {
+    const c = cust(), E = c && c.engine;
+    if (!E || !E.drone) return toast('Drone is ready once the truck shows up');
+    E.follow = true; window.__smdFitLockUntil = 0;
+    setTimeout(() => { try { E.drone.tour(); } catch (e) {} }, 140);
+  });
+  $('cvRecenter').addEventListener('click', () => { if (typeof window.recenterCustomerMap === 'function') window.recenterCustomerMap(); });
+  $('cvFit').addEventListener('click', () => { if (typeof window.fitCustomerMap === 'function') window.fitCustomerMap(); });
+  ['cust-call-btn', 'cust-msg-btn'].forEach((id) => $(id).addEventListener('click', (e) => {
+    const h = $(id).getAttribute('href') || '';
+    if (/^(tel|sms):$/.test(h)) { e.preventDefault(); toast('Your driver didn’t share a phone number'); }
+  }));
+
+  // ---- destination address (from the link, or from the trip) ----
+  function showDest(t) { if (!t) return; $('cvDest').textContent = t; $('cvDestRow').hidden = false; }
+  showDest(q.get('dest') && q.get('dest') !== 'Destination' ? q.get('dest') : '');
+  try {
+    const sid = q.get('session') || q.get('sid') || q.get('s'), comp = q.get('comp');
+    if (sid && window.db && !$('cvDest').textContent) {
+      const read = (path) => window.db.ref(path + '/destAddress').once('value').then((s) => s.val());
+      (comp ? read('companies/' + comp + '/broadcasts/' + sid) : Promise.resolve(null))
+        .then((v) => v || read('broadcasts/' + sid)).then((v) => showDest(v)).catch(() => {});
+    }
+  } catch (e) {}
+
+  // ---- turn what the tracker writes into the steps, headline and status ----
+  let last = '';
+  function update() {
+    const name = ($('cust-driver-header').textContent || '').trim();
+    const eta = ($('cust-eta-sub').textContent || '').trim();
+    const pillTxt = ($('cust-status-pill').textContent || '').trim();
+    const key = name + '|' + eta + '|' + pillTxt;
+    if (key === last) return; last = key;
+
+    const ended = /trip ended/i.test(name) || /ended/i.test(pillTxt);
+    const paused = /paused/i.test(pillTxt);
+    const connecting = /connecting|invalid/i.test(name) || /^connecting/i.test(pillTxt) || /waiting/i.test(pillTxt);
+    const who = name.replace(/\s+—\s+trip ended$/i, '') || 'Your driver';
+    const whoH = who.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const mins = parseInt(eta, 10);
+    let step = 0;
+    if (/arrived/i.test(eta)) step = 2; else if (isFinite(mins) && mins <= 2 && !/hr|hour/i.test(eta)) step = 1;
+
+    const av = $('cvAv'); if (!connecting && who) av.textContent = who.charAt(0).toUpperCase();
+    [...$('cvSteps').children].forEach((el, i) => { el.classList.toggle('on', i <= step); el.classList.toggle('now', i === step && !ended); });
+
+    let sub, msg, pill, ok = false;
+    if (connecting) { sub = 'Getting the live location…'; msg = 'Connecting to your driver’s live location…'; pill = 'CONNECTING'; }
+    else if (ended) { sub = 'Trip complete'; msg = 'This trip has ended. <b>Thanks for watching!</b>'; pill = 'TRIP ENDED'; }
+    else if (paused) { sub = '<b>Location paused</b>'; msg = 'Your driver’s location is paused for a moment. <b>It’ll pick right back up.</b>'; pill = 'PAUSED'; }
+    else if (step === 2) { sub = '<b>has arrived</b>'; msg = whoH + ' is <b>here now.</b> Look outside! 👋'; pill = 'ARRIVED'; ok = true; }
+    else if (step === 1) { sub = '<b>almost there</b>'; msg = 'Almost there! ' + whoH + ' is <b>just a couple minutes away.</b>'; pill = 'ALMOST THERE'; ok = true; }
+    else { sub = 'is <b>on the way</b>'; msg = whoH + ' is headed your way. <b>Watch the truck roll in live.</b>'; pill = 'LIVE'; ok = true; }
+    $('cvSub').innerHTML = sub;
+    $('cvMsg').innerHTML = msg;
+    $('cvPillTxt').textContent = pill;
+    $('cvPill').classList.toggle('ok', ok);
+  }
+  setInterval(update, 500);
+  update();
+
+  // keep the Drone button lit while the fly-over runs
+  setInterval(() => { const c = cust(), on = !!(c && c.engine && c.engine.drone && c.engine.drone.touring && c.engine.drone.touring()); $('cvDrone').classList.toggle('on', on); }, 300);
 })();
 </script>
 </body>

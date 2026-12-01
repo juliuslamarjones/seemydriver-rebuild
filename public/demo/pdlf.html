@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>PDLF LLC Courier Transport · Live Delivery Tracking</title>
+<meta name="description" content="Live delivery tracking demo for PDLF LLC Courier Transport, powered by SeeMyDriver.">
+<meta name="theme-color" content="#000000">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Barlow:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--bg:#000;--panel:#0c0d10;--panel2:#15171c;--line:#23262e;--ink:#f7f7f5;--mute:#9aa1ad;--gold:#ffc20e;--gold2:#f7a600;--blue:#1d4ed8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#2a2206 0,#000 55%) #000;color:var(--ink);font:15px/1.5 "Barlow",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.demo{background:linear-gradient(90deg,#ffc20e,#f7a600);color:#000;text-align:center;font:800 12px/1.3 "Barlow",sans-serif;letter-spacing:.04em;padding:7px 12px}
+.demo b{font-weight:900}
+.wrap{max-width:1360px;margin:0 auto;padding:14px max(3vw,12px) 26px}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.mark{display:flex;flex-direction:column;line-height:.9}
+.mark .n{font:italic 900 clamp(36px,6vw,58px)/.85 "Barlow Condensed",sans-serif;color:#fff;letter-spacing:-.01em;text-shadow:0 3px 0 #000,0 0 22px #ffc20e40;-webkit-text-stroke:1px #000}
+.mark .c{font:italic 900 clamp(20px,3.2vw,30px)/1 "Barlow Condensed",sans-serif;color:var(--gold);margin-top:2px}
+.mark .t{font:italic 800 clamp(13px,1.6vw,16px)/1.2 "Barlow Condensed",sans-serif;color:#e7e7e7;margin-top:6px;letter-spacing:.02em}
+.live{margin-left:auto;display:inline-flex;align-items:center;gap:8px;background:#ffc20e14;border:1px solid #ffc20e55;color:var(--gold);padding:7px 14px;border-radius:999px;font-weight:900;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--gold);animation:ping 1.6s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 #ffc20eaa}70%{box-shadow:0 0 0 9px #ffc20e00}100%{box-shadow:0 0 0 0 #ffc20e00}}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:14px}
+.stage{position:relative;height:clamp(540px,76vh,800px);border-radius:22px;overflow:hidden;border:1px solid #ffc20e44;background:#1a1d24;box-shadow:0 0 50px #ffc20e14}
+.stage::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;z-index:4;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+#map{position:absolute;inset:0}
+.maplibregl-ctrl-attrib{font-size:11px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;z-index:2;color:var(--mute);font-weight:800;pointer-events:none}
+.ctrls{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:8px;z-index:3}
+.ctrls button{background:#0c0d10e6;color:var(--ink);border:1px solid #2c3039;border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;font-weight:800;font-size:14px;backdrop-filter:blur(6px)}
+.ctrls button.on{background:var(--gold);border-color:var(--gold);color:#000}
+.hud{position:absolute;left:14px;top:14px;z-index:3;background:#0c0d10e6;border:1px solid #ffc20e44;border-radius:14px;padding:8px 12px;backdrop-filter:blur(6px);display:flex;gap:14px;align-items:center}
+.hud b{font:800 26px/1 "Barlow Condensed",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.hud small{display:block;color:var(--mute);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;background:#000e;color:#fff;border:1px solid #ffc20e66;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:800;display:none;max-width:calc(100% - 24px);text-align:center}
+.toast.show{display:block;animation:rise .3s ease-out}
+@keyframes rise{from{transform:translate(-50%,10px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.dtag{font:900 10px/1 "Barlow",sans-serif;color:#000;background:var(--gold);padding:4px 8px;border-radius:6px;border:1px solid #000;letter-spacing:.08em;white-space:nowrap;transition:opacity .15s;pointer-events:none;box-shadow:0 4px 10px #0007}
+.pin{display:flex;flex-direction:column;align-items:center;transition:opacity .2s;pointer-events:none}
+.pin .dot{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--gold);border:3px solid #000;box-shadow:0 6px 14px #0008;display:grid;place-items:center}
+.pin .dot i{width:10px;height:10px;border-radius:50%;background:#000;transform:rotate(45deg)}
+.pin span{margin-bottom:4px;font:800 11px/1 "Barlow",sans-serif;background:#000;color:var(--gold);padding:3px 8px;border-radius:6px;border:1px solid #ffc20e66;white-space:nowrap}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:linear-gradient(180deg,#121318,#0c0d10);border:1px solid var(--line);border-radius:20px;padding:16px}
+.k{color:var(--mute);font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.trk{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.trk b{font:800 18px "Barlow Condensed",sans-serif;letter-spacing:.04em}
+.status{display:inline-flex;align-items:center;gap:7px;background:#22c55e1a;color:#4ade80;border:1px solid #22c55e44;border-radius:999px;padding:4px 11px;font-weight:800;font-size:12px;white-space:nowrap}
+.status i{width:7px;height:7px;border-radius:50%;background:#4ade80}
+.status.done{background:#ffc20e1a;color:var(--gold);border-color:#ffc20e55}.status.done i{background:var(--gold)}
+.eta{display:flex;align-items:baseline;gap:8px;margin-top:8px}
+.eta b{font:800 66px/1 "Barlow Condensed",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.eta span{color:var(--mute);font-weight:800}
+.bar{height:8px;border-radius:99px;background:#1f222a;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold2),var(--gold));border-radius:99px;transition:width .4s}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.grid div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.grid small{display:block;color:var(--mute);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.grid b{font:800 22px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.addr{font-weight:800;margin-top:4px}
+.tl{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:0}
+.tl li{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;position:relative;padding-bottom:12px;color:var(--mute);font-weight:700}
+.tl li:last-child{padding-bottom:0}
+.tl li::before{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:#2a2d35}
+.tl li:last-child::before{display:none}
+.tl .d{width:22px;height:22px;border-radius:50%;border:2px solid #3a3e48;background:#0c0d10;display:grid;place-items:center;font-size:12px;font-weight:900;color:#000;position:relative;z-index:1}
+.tl li.ok{color:var(--ink)}.tl li.ok .d{background:var(--gold);border-color:var(--gold)}
+.tl li.ok::before{background:var(--gold)}
+.tl li.now{color:#fff}.tl li.now .d{border-color:var(--gold);box-shadow:0 0 0 4px #ffc20e33}
+.tl li.now .d::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--gold);animation:ping 1.6s infinite}
+.tl time{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.drv{display:flex;align-items:center;gap:12px}
+.av{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#1f2937,#0c0d10);border:2px solid var(--gold);display:grid;place-items:center;font:900 italic 15px "Barlow Condensed",sans-serif;color:var(--gold);flex:none;letter-spacing:-.02em}
+.drv h2{margin:0;font:800 21px/1.1 "Barlow Condensed",sans-serif}
+.drv p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-radius:14px;font-weight:900;text-decoration:none;font-size:14px}
+.btn.g{background:var(--gold);color:#000;box-shadow:0 0 22px #ffc20e40}
+.btn.d{background:var(--panel2);border:1px solid #33363f;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips span{font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;background:#ffc20e12;border:1px solid #ffc20e3a;color:#ffe08a}
+.foot{color:var(--mute);font-size:12px;text-align:center;line-height:1.6}
+.foot b{color:var(--gold)}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}.stage{height:62vh;min-height:430px}}
+@media(max-width:600px){.hud b{font-size:22px}.live{margin-left:0}.eta b{font-size:56px}.ctrls button{min-height:40px;min-width:40px;padding:0 11px;font-size:13px}}
+</style>
+</head>
+<body>
+<div class="demo"><b>LIVE DEMO</b> · Built for PDLF LLC Courier Transport · simulated driver, real streets</div>
+<div class="wrap">
+  <header class="top">
+    <div class="mark"><span class="n">PDLF LLC</span><span class="c">Courier Transport</span><span class="t">“Fast. Reliable. On Time.” · Spring &amp; Greater Houston</span></div>
+    <div class="live"><i></i>Live tracking</div>
+  </header>
+  <div class="main">
+    <div class="stage">
+      <div id="map"></div>
+      <div class="loading" id="loading">Loading your delivery…</div>
+      <div class="hud"><div><small>Speed</small><b id="hSpeed">0</b> <small style="display:inline">mph</small></div><div><small>Heading</small><b id="hDir" style="font-size:20px">N</b></div></div>
+      <div class="ctrls">
+        <button id="bFollow" class="on" type="button">Follow</button>
+        <button id="b3d" class="on" type="button">3D</button>
+        <button id="bIn" type="button" aria-label="Zoom in">+</button>
+        <button id="bOut" type="button" aria-label="Zoom out">−</button>
+        <button id="bAll" type="button">Route</button>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <aside class="side">
+      <div class="card">
+        <div class="trk"><div><div class="k">Tracking number</div><b id="trk">PDLF-24817</b></div><div class="status" id="status"><i></i><span id="statusTxt">Out for delivery</span></div></div>
+        <div class="eta"><b id="eta">--</b><span>min away</span></div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="grid">
+          <div><small>Distance</small><b id="gDist">--</b></div>
+          <div><small>Speed</small><b id="gSpeed">--</b></div>
+          <div><small>Stop</small><b id="gStop">1</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="k">Delivering to</div>
+        <div class="addr" id="addr">Downtown Houston</div>
+        <ul class="tl" id="tl">
+          <li class="ok"><span class="d">✓</span><span>Order received</span><time id="t0"></time></li>
+          <li class="ok"><span class="d">✓</span><span>Picked up</span><time id="t1"></time></li>
+          <li class="now"><span class="d"></span><span>Out for delivery</span><time id="t2"></time></li>
+          <li><span class="d"></span><span>Arriving soon</span><time id="t3"></time></li>
+          <li><span class="d"></span><span>Delivered</span><time id="t4"></time></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="drv"><div class="av">PDLF</div><div><h2>Your PDLF driver</h2><p>White Sprinter van · Unit 07</p></div></div>
+        <div class="acts">
+          <a class="btn g" href="tel:+18327740529">📞 Call office</a>
+          <a class="btn d" href="sms:+16013077799">💬 Text driver</a>
+        </div>
+        <div class="chips"><span>Documents &amp; packages</span><span>Small freight</span><span>Same-day &amp; scheduled</span><span>Local &amp; long distance</span></div>
+      </div>
+      <div class="foot">PDLF LLC Courier Transport · Office 832-774-0529 · PDLF007@yahoo.com<br>Live tracking powered by <b>SeeMyDriver</b></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+{
+// ================= SETTINGS =================
+const START_VIEW = { center: [-95.3660, 29.7575], zoom: 17.2, pitch: 62, bearing: -55 };
+const COURSE_ZOOM = 16.0;
+const SIM = 1.6;
+const CRUISE_MPH = 28;
+const TRUCK = 2.6;           // van, x real size (5.9 m Sprinter)
+const BUS = { len: 42, wid: 6.5, h: 13 };
+const CAR = 2.4;
+const TREE_H = [18, 25];
+const BLD_SCALE = 1.3, BLD_MIN = 22;
+const CAM_ZOOM = 17.2, CAM_PITCH = 62, CAM_EASE = 1.6;
+const STOP_NAMES = ["Legal documents · Downtown office", "Furniture delivery · Midtown", "Big-store purchase · Customer home", "Small freight · Loading dock"];
+// ============================================
+const MI = 1609.34;
+const $ = id => document.getElementById(id);
+
+// ---------- geometry helpers ----------
+const R = 6371008.8, rad = d => d * Math.PI / 180;
+function hav(a, b){
+  const dLat = rad(b[1]-a[1]), dLng = rad(b[0]-a[0]);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const pathLen = pts => { let L = 0; for (let i = 1; i < pts.length; i++) L += hav(pts[i-1], pts[i]); return L; };
+const toXY = (p, o) => [(p[0]-o[0]) * Math.cos(rad(o[1])) * 111320, (p[1]-o[1]) * 110574];
+const toLL = (q, o) => [o[0] + q[0] / (Math.cos(rad(o[1])) * 111320), o[1] + q[1] / 110574];
+let COURSE = [], CUM = [], LEN = 1;
+function setCourse(pts){
+  COURSE = pts; CUM = [0];
+  for (let i = 1; i < pts.length; i++) CUM.push(CUM[i-1] + hav(pts[i-1], pts[i]));
+  LEN = CUM[CUM.length-1] || 1;
+}
+function pointAt(m){
+  m = ((m % LEN) + LEN) % LEN;
+  let lo = 0, hi = CUM.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (CUM[mid] <= m) lo = mid; else hi = mid; }
+  const a = COURSE[lo], b = COURSE[hi], seg = (CUM[hi] - CUM[lo]) || 1, t = (m - CUM[lo]) / seg;
+  return [a[0] + (b[0]-a[0]) * t, a[1] + (b[1]-a[1]) * t];
+}
+function geoBearing(a, b){
+  const y = Math.sin(rad(b[0]-a[0])) * Math.cos(rad(b[1]));
+  const x = Math.cos(rad(a[1]))*Math.sin(rad(b[1])) - Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));
+  return Math.atan2(y, x) * 180 / Math.PI;
+}
+
+// ---------- street graph + loop builder (pure math, works in local meters) ----------
+// segs: [[ax,ay,bx,by], ...] street pieces. tol: snap distance in meters.
+function buildGraph(segs, tol){
+  const n = segs.length, cuts = segs.map(() => [0, 1]);
+  const box = segs.map(s => [Math.min(s[0], s[2]) - tol, Math.min(s[1], s[3]) - tol, Math.max(s[0], s[2]) + tol, Math.max(s[1], s[3]) + tol]);
+  const proj = (px, py, s, out) => { // put a cut on s where point P touches it
+    const sx = s[2] - s[0], sy = s[3] - s[1], L2 = sx*sx + sy*sy; if (L2 < 1e-6) return;
+    const t = ((px - s[0])*sx + (py - s[1])*sy) / L2;
+    if (t <= 0 || t >= 1) return;
+    if (Math.hypot(s[0] + sx*t - px, s[1] + sy*t - py) < tol) out.push(t);
+  };
+  for (let i = 0; i < n; i++) {
+    const a = segs[i], ba = box[i];
+    for (let j = i + 1; j < n; j++) {
+      const bb = box[j];
+      if (bb[0] > ba[2] || bb[2] < ba[0] || bb[1] > ba[3] || bb[3] < ba[1]) continue;
+      const c = segs[j];
+      const rx = a[2]-a[0], ry = a[3]-a[1], sx = c[2]-c[0], sy = c[3]-c[1], den = rx*sy - ry*sx;
+      if (Math.abs(den) > 1e-9) {
+        const t = ((c[0]-a[0])*sy - (c[1]-a[1])*sx) / den, u = ((c[0]-a[0])*ry - (c[1]-a[1])*rx) / den;
+        const et = tol / (Math.hypot(rx, ry) || 1), eu = tol / (Math.hypot(sx, sy) || 1);
+        if (t > -et && t < 1 + et && u > -eu && u < 1 + eu) {
+          cuts[i].push(Math.min(1, Math.max(0, t))); cuts[j].push(Math.min(1, Math.max(0, u)));
+        }
+      }
+      // ends touching the other piece (T-junctions, pieces split at map tile edges)
+      proj(c[0], c[1], a, cuts[i]); proj(c[2], c[3], a, cuts[i]);
+      proj(a[0], a[1], c, cuts[j]); proj(a[2], a[3], c, cuts[j]);
+    }
+  }
+  const nodes = [], adj = [], grid = new Map(), seen = new Set();
+  const nodeAt = (x, y) => {
+    const gx = Math.floor(x / tol), gy = Math.floor(y / tol);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const arr = grid.get((gx + dx) + "," + (gy + dy));
+      if (arr) for (const id of arr) if (Math.hypot(nodes[id][0] - x, nodes[id][1] - y) < tol) return id;
+    }
+    const id = nodes.length; nodes.push([x, y]); adj.push([]);
+    const k = gx + "," + gy; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(id);
+    return id;
+  };
+  segs.forEach((s, i) => {
+    const ts = [...new Set(cuts[i])].sort((p, q) => p - q);
+    let prev = -1;
+    for (const t of ts) {
+      const id = nodeAt(s[0] + (s[2]-s[0])*t, s[1] + (s[3]-s[1])*t);
+      if (prev >= 0 && prev !== id) {
+        const k = prev < id ? prev + "_" + id : id + "_" + prev;
+        if (!seen.has(k)) { seen.add(k); adj[prev].push(id); adj[id].push(prev); }
+      }
+      prev = id;
+    }
+  });
+  return { nodes, adj };
+}
+
+function dijkstra(g, from, to, ok, used){
+  const N = g.nodes.length, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+  const heap = [[0, from]]; dist[from] = 0;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2*i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length) {
+    const [d, u] = pop();
+    if (d > dist[u]) continue;
+    if (u === to) break;
+    for (const v of g.adj[u]) {
+      if (!ok[v]) continue;
+      const k = u < v ? u + "_" + v : v + "_" + u;
+      const w = Math.hypot(g.nodes[u][0] - g.nodes[v][0], g.nodes[u][1] - g.nodes[v][1]) * (used.has(k) ? 8 : 1);
+      if (d + w < dist[v]) { dist[v] = d + w; prev[v] = u; push([d + w, v]); }
+    }
+  }
+  if (!isFinite(dist[to])) return null;
+  const path = []; for (let u = to; u >= 0; u = prev[u]) { path.push(u); if (u === from) break; }
+  return path.reverse();
+}
+
+// Closed loop through the targets (all in meters). ok[i] says if node i may be used.
+function loopThrough(g, targetsXY, ok){
+  // biggest connected group of usable nodes
+  const comp = new Int32Array(g.nodes.length).fill(-1); let best = -1, bestSize = 0, cid = 0;
+  for (let s = 0; s < g.nodes.length; s++) {
+    if (!ok[s] || comp[s] >= 0) continue;
+    let size = 0; const st = [s]; comp[s] = cid;
+    while (st.length) { const u = st.pop(); size++; for (const v of g.adj[u]) if (ok[v] && comp[v] < 0) { comp[v] = cid; st.push(v); } }
+    if (size > bestSize) { bestSize = size; best = cid; }
+    cid++;
+  }
+  if (best < 0) return null;
+  const okc = ok.map((o, i) => o && comp[i] === best);
+  const nearest = p => { let bi = -1, bd = Infinity; g.nodes.forEach((q, i) => { if (!okc[i] || g.adj[i].length < 2) return; const d = (q[0]-p[0])**2 + (q[1]-p[1])**2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const T = []; targetsXY.forEach(p => { const id = nearest(p); if (id >= 0 && id !== T[T.length - 1]) T.push(id); });
+  if (T.length > 1 && T[0] === T[T.length - 1]) T.pop();
+  if (T.length < 3) return null;
+  const used = new Set(), seq = [T[0]];
+  for (let i = 0; i < T.length; i++) {
+    const p = dijkstra(g, T[i], T[(i + 1) % T.length], okc, used);
+    if (!p) return null;
+    for (let k = 1; k < p.length; k++) { const a = p[k-1], b = p[k]; used.add(a < b ? a + "_" + b : b + "_" + a); seq.push(b); }
+  }
+  // remove out-and-back spurs (A,B,A -> A), also across the wrap point
+  let cyc = seq.slice(0, -1), st = [];
+  for (const id of cyc) { if (st.length >= 2 && st[st.length - 2] === id) st.pop(); else if (st[st.length - 1] !== id) st.push(id); }
+  cyc = st;
+  for (let guard = 0; guard < 500 && cyc.length > 3; guard++) {
+    if (cyc[cyc.length - 1] === cyc[0]) { cyc.pop(); continue; }
+    if (cyc[cyc.length - 1] === cyc[1]) { cyc.shift(); cyc.pop(); continue; }
+    break;
+  }
+  if (cyc.length < 4) return null;
+  const pts = cyc.map(i => g.nodes[i].slice()); pts.push(pts[0].slice());
+  return pts;
+}
+
+// Round off sharp corners of a closed path so runners turn smoothly (stays within r meters of the street)
+function roundCorners(P, r){
+  const n = P.length - 1, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 1 + n) % n], c = P[i], b = P[(i + 1) % n];
+    const l1 = Math.hypot(a[0]-c[0], a[1]-c[1]), l2 = Math.hypot(b[0]-c[0], b[1]-c[1]);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const cos = ((a[0]-c[0])*(b[0]-c[0]) + (a[1]-c[1])*(b[1]-c[1])) / (l1 * l2);
+    if (cos < -0.985) { out.push(c.slice()); continue; } // almost straight
+    const d = Math.min(r, l1 * 0.45, l2 * 0.45);
+    const p0 = [c[0] + (a[0]-c[0]) * d / l1, c[1] + (a[1]-c[1]) * d / l1];
+    const p2 = [c[0] + (b[0]-c[0]) * d / l2, c[1] + (b[1]-c[1]) * d / l2];
+    for (let k = 0; k <= 6; k++) { const t = k / 6, u = 1 - t; out.push([u*u*p0[0] + 2*u*t*c[0] + t*t*p2[0], u*u*p0[1] + 2*u*t*c[1] + t*t*p2[1]]); }
+  }
+  out.push(out[0].slice());
+  return out;
+}
+// ---------- end street graph ----------
+
+
+// ---------- map ----------
+const VIEW = START_VIEW;
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/liberty",
+  center: VIEW.center, zoom: VIEW.zoom, pitch: VIEW.pitch, bearing: VIEW.bearing,
+  maxPitch: 75, antialias: true, attributionControl: { compact: true }
+});
+
+let vecSrc = null;
+const BLD = [];   // building layers: anything they cover in front of a runner hides him
+// short buildings in warm stone, tall towers in blue glass
+const TOWER = ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10], 0, "#efe7da", 18, "#e2d5c1", 40, "#d3d9e0", 90, "#9dbad6", 170, "#6893bf", 280, "#41709f"];
+const BLD_H = ["max", BLD_MIN, ["*", BLD_SCALE, ["coalesce", ["get", "render_height"], 0]]];
+const BLD_B = ["*", BLD_SCALE, ["coalesce", ["get", "render_min_height"], 0]];
+const bldHeight = pr => Math.max(BLD_MIN, BLD_SCALE * (+pr.render_height || 0));
+function styleCity(){
+  const style = map.getStyle(), layers = style.layers;
+  vecSrc = Object.keys(style.sources).find(k => style.sources[k].type === "vector");
+  let hasExtrusion = false;
+  layers.forEach(l => {
+    const id = l.id.toLowerCase();
+    if (l.type === "fill-extrusion") {
+      hasExtrusion = true; BLD.push(l.id);
+      map.setPaintProperty(l.id, "fill-extrusion-color", TOWER);
+      map.setPaintProperty(l.id, "fill-extrusion-height", BLD_H);
+      map.setPaintProperty(l.id, "fill-extrusion-base", BLD_B);
+      map.setPaintProperty(l.id, "fill-extrusion-opacity", 1);
+      try { map.setPaintProperty(l.id, "fill-extrusion-vertical-gradient", true); } catch (e) {}
+      map.setLayerZoomRange(l.id, 13, 24);
+    } else if (l.type === "background") {
+      map.setPaintProperty(l.id, "background-color", "#ebe6dc");
+    } else if (l.type === "fill") {
+      if (/park|grass|garden|meadow|pitch|golf|recreation|village_green|cemetery/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#8fd36f"); map.setPaintProperty(l.id, "fill-opacity", 1); }
+      else if (/wood|forest|scrub|landcover/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#7cc35e"); map.setPaintProperty(l.id, "fill-opacity", 1); }
+      else if (/water/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#5fb7ea"); }
+      else if (/landuse/.test(id)) { map.setPaintProperty(l.id, "fill-color", "#e4ded2"); }
+    }
+  });
+  if (!hasExtrusion && vecSrc) {
+    map.addLayer({ id: "bld3d", type: "fill-extrusion", source: vecSrc, "source-layer": "building", minzoom: 13,
+      paint: { "fill-extrusion-color": TOWER,
+               "fill-extrusion-height": BLD_H, "fill-extrusion-base": BLD_B,
+               "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true } });
+    BLD.push("bld3d");
+  }
+  // sun fixed to the map, low in the south-west: sunny sides and shaded sides on everything
+  try { map.setLight({ anchor: "map", color: "#fff3df", intensity: 0.42, position: [1.3, 215, 38] }); } catch (e) {}
+  try { map.setSky({ "sky-color": "#6fb3f2", "horizon-color": "#f4e6cf", "sky-horizon-blend": 0.55, "horizon-fog-blend": 0.6, "fog-color": "#e6ecf3", "fog-ground-blend": 0.75 }); } catch (e) {}
+}
+const waitIdle = () => new Promise(res => { let done = false; const go = () => { if (!done) { done = true; res(); } }; map.once("idle", go); map.triggerRepaint(); setTimeout(go, 7000); });
+
+// Draw a nonstop loop on the map's own street lines, kept inside the screen
+const ROAD = new Set(["primary", "secondary", "tertiary", "minor"]);
+function streetLoop(startLL){
+  if (!vecSrc) return null;
+  const feats = map.querySourceFeatures(vecSrc, { sourceLayer: "transportation" });
+  const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight;
+  // the course may leave the screen on every side and come back, but not into the far haze at the top
+  const top = H * 0.1;
+  const inStrict = s => s.x > -W * .3 && s.x < W * 1.3 && s.y > top && s.y < H * 1.3;
+  const inLoose = s => s.x > -W * .5 && s.x < W * 1.5 && s.y > 0 && s.y < H * 1.5;
+  const o = map.getCenter().toArray(), segs = [], seen = new Set();
+  feats.forEach(f => {
+    const p = f.properties || {};
+    if (!ROAD.has(p.class) || p.brunnel === "tunnel" || p.ramp == 1) return;
+    const gm = f.geometry, lines = gm.type === "LineString" ? [gm.coordinates] : gm.type === "MultiLineString" ? gm.coordinates : [];
+    lines.forEach(line => { for (let i = 1; i < line.length; i++) {
+      const a = line[i-1], b = line[i];
+      if (!inLoose(map.project(a)) && !inLoose(map.project(b))) continue;
+      const A = toXY(a, o), B = toXY(b, o);
+      if (Math.hypot(A[0]-B[0], A[1]-B[1]) < 0.5) continue;
+      const k = [A, B].map(q => Math.round(q[0]) + "," + Math.round(q[1])).sort().join("|");
+      if (seen.has(k)) continue; seen.add(k);
+      segs.push([A[0], A[1], B[0], B[1]]);
+    }});
+  });
+  if (segs.length < 20) return null;
+  const g = buildGraph(segs, 3);
+  const ok = g.nodes.map(q => inStrict(map.project(toLL(q, o))));
+  // star-shaped tour: out to the edges and back toward the middle, starting bottom-center
+  // start on screen (bottom-center), then a big star: way out past the edges, back through the middle
+  const cx = W / 2, cy = H * 0.58, rx = W * 0.74, ry = H * 0.6;
+  const targets = [toXY(startLL || map.unproject([W / 2, H * 0.84]).toArray(), o)];
+  for (let i = 1; i < 14; i++) {
+    const a = Math.PI / 2 + i * Math.PI * 2 / 14, r = i % 2 ? 0.32 : 1;
+    targets.push(toXY(map.unproject([cx + Math.cos(a) * rx * r, Math.max(top + 4, cy + Math.sin(a) * ry * r)]).toArray(), o));
+  }
+  const loop = loopThrough(g, targets, ok);
+  if (!loop) return null;
+  const pts = roundCorners(loop, 16).map(q => toLL(q, o));
+  return pathLen(pts) > 1200 ? pts : null;
+}
+
+
+// ---------- buildings in local metres (for depth + keeping props out of buildings) ----------
+const O = START_VIEW.center;   // fixed origin for local metres
+let BIDX = null;
+function outerRings(g){ return g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map(p => p[0]) : []; }
+function buildBldIndex(){
+  if (!vecSrc) return;
+  let feats; try { feats = map.querySourceFeatures(vecSrc, { sourceLayer: "building" }); } catch (e) { return; }
+  const CELL = 60, list = [], grid = new Map(); let maxH = 0;
+  feats.forEach(f => {
+    const pr = f.properties || {}; if (pr.hide_3d) return;
+    const h = bldHeight(pr);
+    outerRings(f.geometry).forEach(ring => {
+      if (!ring || ring.length < 4) return;
+      const r = ring.map(c => toXY(c, O));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      r.forEach(q => { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
+      if (x1 - x0 > 3000 || y1 - y0 > 3000) return;
+      const id = list.length; list.push({ r, h, x0, y0, x1, y1 }); if (h > maxH) maxH = h;
+      for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++)
+        for (let gy = Math.floor(y0 / CELL); gy <= Math.floor(y1 / CELL); gy++) {
+          const k = gx + "," + gy; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(id);
+        }
+    });
+  });
+  BIDX = { list, grid, CELL, maxH, stamp: new Uint32Array(list.length), tick: 1 };
+}
+let bidxT = 0;
+const scheduleBldIndex = () => { if (!bidxT) bidxT = setTimeout(() => { bidxT = 0; buildBldIndex(); }, 700); };
+function inRing(x, y, ring){
+  let ins = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0]-a[0]) * (y-a[1]) / (b[1]-a[1]) + a[0]) ins = !ins;
+  }
+  return ins;
+}
+function inBuilding(ll, pad){
+  if (!BIDX) return false;
+  const q = toXY(ll, O), pts = [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]];
+  const arr = BIDX.grid.get(Math.floor(q[0] / BIDX.CELL) + "," + Math.floor(q[1] / BIDX.CELL)); if (!arr) return false;
+  for (const id of arr) { const b = BIDX.list[id];
+    for (const d of pts) { const x = q[0] + d[0], y = q[1] + d[1];
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && inRing(x, y, b.r)) return true; } }
+  return false;
+}
+
+// ---------- scenery: parked cars, trees, METRO buses (real 3D shapes, so buildings hide them properly) ----------
+const CAR_COLORS = ["#c81e32", "#1b4f9c", "#f2f2f0", "#22252b", "#9aa3ad", "#e6a92a", "#2e7d4f", "#5b3a8a", "#dcdcdc", "#3a7bd5", "#6d1f24", "#2b2f36"];
+const BUS_SIDE = -(BUS.wid / 2 + 4);     // buses in the far lane, well clear of the runners
+const CAR_SIDE = 1.85 * CAR / 2 + 3.6;    // cars parked along the right curb
+const TREE_SIDE = 12.5;                   // trees on both sidewalks
+let rnd = 7;
+const rand = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+// point `fwd` metres ahead and `right` metres to the right of p, facing brg
+function offsetLL(p, brg, fwd, right){
+  const th = rad(brg), fx = Math.sin(th), fy = Math.cos(th);
+  return toLL([fx * fwd + fy * right, fy * fwd - fx * right], p);
+}
+// rectangle on the ground: centre p, heading brg (deg), length, width -> polygon ring [lng,lat]
+function box(p, brg, len, wid){
+  const th = rad(brg), fx = Math.sin(th), fy = Math.cos(th), rx = fy, ry = -fx, o = p;
+  const c = (f, r) => toLL([fx * f + rx * r, fy * f + ry * r], o);
+  return [[c(len/2, wid/2), c(len/2, -wid/2), c(-len/2, -wid/2), c(-len/2, wid/2), c(len/2, wid/2)]];
+}
+function poly(p, r, n, rot){
+  const ring = []; for (let k = 0; k <= n; k++) { const a = rot + k * Math.PI * 2 / n; ring.push(toLL([Math.cos(a) * r, Math.sin(a) * r], p)); }
+  return [ring];
+}
+// point beside the course: `side` metres to the right of the running direction
+function besideAt(m, side){
+  const p = pointAt(m), b = geoBearing(pointAt(m - 3), pointAt(m + 3)), th = rad(b + 90);
+  return { p: toLL([Math.sin(th) * side, Math.cos(th) * side], p), brg: b };
+}
+const feat = (ring, c, b, h) => ({ type: "Feature", properties: { c, b, h }, geometry: { type: "Polygon", coordinates: ring } });
+const straightAt = (m, span) => Math.abs(((geoBearing(pointAt(m - span - 2), pointAt(m - span)) - geoBearing(pointAt(m + span), pointAt(m + span + 2)) + 540) % 360) - 180) < 10;
+
+function carFeats(p, brg, color){
+  const k = CAR, at = f => offsetLL(p, brg, f, 0);
+  return [feat(box(at(1.4 * k), brg, 0.68 * k, 1.92 * k), "#141414", 0, 0.6 * k),     // front wheels
+          feat(box(at(-1.4 * k), brg, 0.68 * k, 1.92 * k), "#141414", 0, 0.6 * k),    // rear wheels
+          feat(box(p, brg, 4.5 * k, 1.85 * k), color, 0.28 * k, 0.98 * k),            // body
+          feat(box(at(-0.2 * k), brg, 2.5 * k, 1.68 * k), "#1f2833", 0.98 * k, 1.42 * k), // windows
+          feat(box(at(-0.2 * k), brg, 2.3 * k, 1.6 * k), color, 1.42 * k, 1.52 * k)];     // roof
+}
+function busFeats(p, brg){
+  const L = BUS.len, W = BUS.wid, H = BUS.h, at = f => offsetLL(p, brg, f, 0);
+  return [feat(box(at(L * .33), brg, L * .085, W * 1.02), "#141414", 0, H * .17),      // front wheels
+          feat(box(at(-L * .3), brg, L * .085, W * 1.02), "#141414", 0, H * .17),      // rear wheels
+          feat(box(p, brg, L, W), "#f3f5f7", H * .1, H * .4),                          // white lower body
+          feat(box(p, brg, L * 1.003, W * 1.012), "#c8202f", H * .4, H * .48),         // red stripe
+          feat(box(p, brg, L * 1.003, W * 1.012), "#16202b", H * .48, H * .8),         // window band
+          feat(box(p, brg, L * 1.003, W * 1.012), "#1f5fae", H * .8, H * .85),         // blue stripe
+          feat(box(p, brg, L, W), "#f3f5f7", H * .85, H * .95),                        // roof
+          feat(box(at(-L * .1), brg, L * .32, W * .62), "#c9d0d8", H * .95, H),        // A/C unit
+          feat(box(at(L * .497), brg, L * .014, W * .9), "#0b1118", H * .3, H * .84),  // windshield
+          feat(box(at(L * .497), brg, L * .014, W * .66), "#ffb020", H * .86, H * .93)]; // route sign
+}
+// live oak style tree: trunk + stacked canopy tiers, darker underneath, lighter on top
+const TREE_TIERS = [[.27, .39, .55], [.36, .5, .84], [.47, .63, 1], [.6, .75, .97], [.72, .85, .8], [.83, .94, .55], [.92, 1, .28]];
+const LEAF = [["#264f24", "#2f5f2b", "#386f32", "#43803a", "#4f9243", "#5ca34d", "#6cb35a"],
+              ["#2a5131", "#336138", "#3d7242", "#48834c", "#559557", "#63a663", "#74b672"],
+              ["#33541f", "#3d6425", "#48752c", "#548734", "#61993d", "#6faa48", "#80b958"]];
+function treeFeats(p, shadows){
+  const H = TREE_H[0] + rand() * (TREE_H[1] - TREE_H[0]), R = H * (0.18 + rand() * 0.045);
+  const pal = LEAF[Math.floor(rand() * LEAF.length)], rot = rand() * Math.PI;
+  const out = [feat(poly(p, Math.max(.5, R * .1), 8, rot), "#56392a", 0, H * .42)];
+  TREE_TIERS.forEach((t, k) => {
+    const c = toLL([(rand() - .5) * R * .2, (rand() - .5) * R * .2], p);
+    out.push(feat(poly(c, R * t[2] * (0.94 + rand() * .12), 11, rot + k * .37), pal[k], H * t[0], H * t[1]));
+  });
+  shadows.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: poly(toLL([R * .45, R * .35], p), R * .95, 14, 0) } });
+  return out;
+}
+const BUSES = [];
+let BUS_OBS = [];
+function buildScenery(){
+  rnd = 7;
+  buildBldIndex();
+  const props = [], shadows = [];
+  for (let m = 25; m < LEN - 20; m += 34 + rand() * 40) {     // parked cars along the right curb
+    if (!straightAt(m, 16)) continue;
+    const s = besideAt(m, CAR_SIDE), color = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)], flip = rand() < .15;
+    if (inBuilding(s.p, 3)) continue;
+    props.push(...carFeats(s.p, s.brg + (flip ? 180 : 0), color));
+  }
+  for (let m = 12; m < LEN; m += 26) {                          // street trees on the sidewalks
+    if (!straightAt(m, 9)) continue;
+    for (const side of [-TREE_SIDE, TREE_SIDE]) {
+      if (rand() < .2) continue;
+      const s = besideAt(m + rand() * 8, side);
+      if (inBuilding(s.p, 1.5)) continue;
+      props.push(...treeFeats(s.p, shadows));
+    }
+  }
+  const data = { type: "FeatureCollection", features: props };
+  const paint = { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true };
+  const shade = { type: "FeatureCollection", features: shadows };
+  if (map.getSource("props")) { map.getSource("props").setData(data); map.getSource("tree-shadows").setData(shade); }
+  else {
+    map.addSource("tree-shadows", { type: "geojson", data: shade });
+    map.addLayer({ id: "tree-shadows", type: "fill", source: "tree-shadows", paint: { "fill-color": "#1d2a16", "fill-opacity": 0.22 } }, "route-glow");
+    map.addSource("props", { type: "geojson", data });
+    map.addLayer({ id: "props", type: "fill-extrusion", source: "props", paint });
+    map.addSource("buses", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "buses", type: "fill-extrusion", source: "buses", paint });
+  }
+  BUSES.length = 0;   // METRO buses drive the other way in the next lane
+  for (let k = 0; k < 3; k++) BUSES.push({ m: LEN * (0.2 + k * 0.31), mph: 15 + k * 2 });
+}
+// how close (metres) any runner is to a bus parked at course spot m
+function busGap(m){
+  const s = besideAt(m, BUS_SIDE), c = toXY(s.p, O), th = rad(s.brg), fx = Math.sin(th), fy = Math.cos(th);
+  let best = Infinity;
+  [TRUCK_STATE].forEach(r => { if (!r.gxy) return;
+    const dx = r.gxy[0] - c[0], dy = r.gxy[1] - c[1];
+    const f = Math.abs(dx * fx + dy * fy) - BUS.len / 2, sd = Math.abs(dx * fy - dy * fx) - BUS.wid / 2;
+    best = Math.min(best, Math.hypot(Math.max(0, f), Math.max(0, sd)));
+  });
+  return best;
+}
+const BUS_CLEAR = 9;   // a bus never gets near the truck
+function moveBuses(dt){
+  if (!BUSES.length || !map.getSource("buses")) return;
+  const fs = [], obs = [];
+  BUSES.forEach(b => {
+    // drive on, but wait (like traffic yielding) if that would bring the bus near a runner
+    const next = b.m - b.mph * MI / 3600 * dt * SIM;
+    if (busGap(next) >= BUS_CLEAR) b.m = next;
+    else if (busGap(b.m) < BUS_CLEAR) return;   // a runner is right beside it: don't draw it this moment
+    const s = besideAt(b.m, BUS_SIDE), brg = s.brg + 180;
+    fs.push(...busFeats(s.p, brg));
+    obs.push({ r: box(s.p, brg, BUS.len, BUS.wid)[0].map(c => toXY(c, O)), h: BUS.h * .95 });
+  });
+  BUS_OBS = obs;
+  map.getSource("buses").setData({ type: "FeatureCollection", features: fs });
+}
+
+// ---------- depth: true 3D line of sight from the camera ----------
+// Where the camera sits, in local metres (same math MapLibre uses for its 3D view).
+function cameraPos(){
+  const c = map.getCenter(), z = map.getZoom(), pitch = rad(map.getPitch()), brg = rad(map.getBearing());
+  const tr = map.transform || {}, H = map.getContainer().clientHeight;
+  const fov = typeof tr._fov === "number" ? tr._fov : 0.6435011087932844;
+  const ctc = (typeof tr.cameraToCenterDistance === "number" && tr.cameraToCenterDistance > 0) ? tr.cameraToCenterDistance : 0.5 / Math.tan(fov / 2) * H;
+  const ppm = ppmAt([c.lng, c.lat]) || 512 * Math.pow(2, z) / (40075016.686 * Math.cos(rad(c.lat)));
+  const d = ctc / ppm, q = toXY([c.lng, c.lat], O), back = Math.sin(pitch) * d;
+  return { x: q[0] - Math.sin(brg) * back, y: q[1] - Math.cos(brg) * back, z: Math.max(1, Math.cos(pitch) * d) };
+}
+// last spot (0..1 from camera to P) where the ground line camera->P is inside the ring; 1 if P is inside
+function lastExit(cx, cy, px, py, ring){
+  let tmax = -1, ins = false;
+  const dx = px - cx, dy = py - cy;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > py) !== (b[1] > py) && px < (b[0]-a[0]) * (py-a[1]) / (b[1]-a[1]) + a[0]) ins = !ins;
+    const ex = b[0]-a[0], ey = b[1]-a[1], den = dx*ey - dy*ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((a[0]-cx)*ey - (a[1]-cy)*ex) / den, u = ((a[0]-cx)*dy - (a[1]-cy)*dx) / den;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1 && t > tmax) tmax = t;
+  }
+  return ins ? 1 : tmax;
+}
+// How many metres up from the ground at spot P (local metres) are hidden behind buildings / buses.
+// The sight line to height z drops from the camera to P; a block of height h hides it if the
+// line is still below h where it leaves the block. That gives the hidden height exactly.
+function hiddenHeight(px, py, cam){
+  let best = 0;
+  const cz = cam.z;
+  const test = (ring, h) => {
+    const t1 = lastExit(cam.x, cam.y, px, py, ring);
+    if (t1 <= 0) return;
+    const hz = t1 >= 1 ? h : (h - cz * (1 - t1)) / t1;
+    if (hz > best) best = hz;
+  };
+  BUS_OBS.forEach(o => test(o.r, o.h));
+  if (!BIDX || !BIDX.list.length) return best;
+  // only the end of the sight line is low enough to touch a building
+  const t0 = cz > BIDX.maxH ? 1 - BIDX.maxH / cz : 0;
+  const L = Math.hypot(px - cam.x, py - cam.y), CELL = BIDX.CELL;
+  const n = Math.ceil(L * (1 - t0) / (CELL * 0.5)) + 1, tick = ++BIDX.tick;
+  if (tick > 4e9) { BIDX.stamp.fill(0); BIDX.tick = 1; }
+  for (let k = 0; k <= n; k++) {
+    const t = t0 + (1 - t0) * k / n, x = cam.x + (px - cam.x) * t, y = cam.y + (py - cam.y) * t;
+    const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const arr = BIDX.grid.get((gx + ox) + "," + (gy + oy)); if (!arr) continue;
+      for (const id of arr) {
+        if (BIDX.stamp[id] === tick) continue; BIDX.stamp[id] = tick;
+        const b = BIDX.list[id];
+        if (b.h <= best) continue;
+        test(b.r, b.h);
+      }
+    }
+  }
+  return best;
+}
+// pixels per metre at a spot (sideways to the view, so it's the true perspective scale)
+function ppmAt(p){
+  const th = rad(map.getBearing() + 90), q = toLL([Math.sin(th) * 10, Math.cos(th) * 10], p);
+  const A = map.project(p), B = map.project(q); return Math.hypot(B.x - A.x, B.y - A.y) / 10;
+}
+
+// ---------- route ----------
+function routeLayers(){
+  const data = { type: "Feature", geometry: { type: "LineString", coordinates: COURSE } };
+  if (map.getSource("route")) { map.getSource("route").setData(data); return; }
+  map.addSource("route", { type: "geojson", data });
+  const L = (id, paint, layout) => map.addLayer({ id, type: "line", source: "route", layout: Object.assign({ "line-join": "round", "line-cap": "round" }, layout || {}), paint }, BLD[0]);
+  L("route-glow", { "line-color": "#ffc20e", "line-width": 24, "line-opacity": 0.28, "line-blur": 7 });
+  L("route-casing", { "line-color": "#0b0d12", "line-width": 12 });
+  L("route-core", { "line-color": "#ffc20e", "line-width": 7 });
+  L("route-dash", { "line-color": "#fff7d6", "line-width": 1.4, "line-dasharray": [2, 3] }, { "line-cap": "butt" });
+}
+async function buildRoute(){
+  map.jumpTo({ ...VIEW, zoom: COURSE_ZOOM });
+  await waitIdle();
+  let pts = null;
+  try { pts = streetLoop(VIEW.center); } catch (e) { console.warn("Street loop failed", e); }
+  if (!pts) pts = [[-95.3695, 29.7600], [-95.3627, 29.7622], [-95.3565, 29.7575], [-95.3600, 29.7530], [-95.3622, 29.7509], [-95.3695, 29.7600]];
+  if (hav(pts[0], pts[pts.length - 1]) > 1) pts.push(pts[0].slice());
+  setCourse(pts);
+  routeLayers();
+  buildScenery();
+}
+
+// ---------- the van: a real 3D white Sprinter with the PDLF gold stripe ----------
+const T_LEN = 5.9 * TRUCK, T_H = 2.55 * TRUCK, GOLD = "#ffc20e", WHITE = "#f8fafc";
+// [forward, right, length, width, base, top, colour] in real metres (scaled by TRUCK)
+const TRUCK_PARTS = [
+  [1.85, -0.88, .74, .3, 0, .74, "#0b0c0f"], [1.85, 0.88, .74, .3, 0, .74, "#0b0c0f"],      // front wheels
+  [-1.75, -0.88, .74, .3, 0, .74, "#0b0c0f"], [-1.75, 0.88, .74, .3, 0, .74, "#0b0c0f"],    // rear wheels
+  [1.85, -1.04, .44, .04, .17, .57, "#cbd5e1"], [1.85, 1.04, .44, .04, .17, .57, "#cbd5e1"], // silver hubs
+  [-1.75, -1.04, .44, .04, .17, .57, "#cbd5e1"], [-1.75, 1.04, .44, .04, .17, .57, "#cbd5e1"],
+  [-0.45, 0, 4.6, 1.98, .36, 2.55, WHITE],                                                   // high-roof cargo body
+  [-0.45, 0, 4.62, 2.0, 1.05, 1.42, GOLD],                                                   // PDLF gold stripe
+  [-0.45, 0, 4.63, 2.01, 1.42, 1.5, "#111111"],                                              // black pinstripe
+  [-0.45, 0, 4.63, 2.01, .98, 1.05, "#111111"],
+  [2.1, 0, .5, 1.94, .36, 1.2, WHITE],                                                       // cab front
+  [2.1, 0, .52, 1.9, 1.2, 1.98, "#0f172a"],                                                  // windshield & side glass
+  [2.0, 0, .32, 1.94, 1.98, 2.42, WHITE],                                                    // cab roof
+  [2.62, 0, .55, 1.86, .36, 1.05, WHITE],                                                    // hood
+  [2.9, 0, .05, 1.1, .42, .92, "#111111"],                                                   // grille
+  [2.91, -0.72, .05, .3, .78, .95, "#fff7c2"], [2.91, 0.72, .05, .3, .78, .95, "#fff7c2"],  // headlights
+  [-2.76, 0, .03, .05, .4, 2.5, "#94a3b8"],                                                  // rear door seam
+  [-2.77, -0.86, .05, .18, .9, 1.7, "#ef4444"], [-2.77, 0.86, .05, .18, .9, 1.7, "#ef4444"], // tail lights
+  [0.4, 0, .5, 1.2, 2.55, 2.63, GOLD]                                                        // roof marker
+];
+function truckFeats(p, brg){
+  const k = TRUCK;
+  return TRUCK_PARTS.map(([f, r, l, w, b, h, c]) => feat(box(offsetLL(p, brg, f * k, r * k), brg, l * k, w * k), c, b * k, h * k));
+}
+const TRUCK_STATE = { m: 0, mph: 0, gxy: null, pos: null, brg: 0, wait: 0 };
+function placeTruck(){
+  const t = TRUCK_STATE, rear = pointAt(t.m - T_LEN * 0.33), front = pointAt(t.m + T_LEN * 0.33);
+  t.pos = [(rear[0] + front[0]) / 2, (rear[1] + front[1]) / 2];
+  t.brg = geoBearing(rear, front);
+  t.gxy = toXY(t.pos, O);
+  const fs = truckFeats(t.pos, t.brg);
+  const shadow = { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: box(offsetLL(t.pos, t.brg, -0.3, 0.6), t.brg, T_LEN * 1.04, 2.2 * TRUCK) } };
+  if (!map.getSource("truck")) {
+    map.addSource("truck-shadow", { type: "geojson", data: shadow });
+    map.addLayer({ id: "truck-shadow", type: "fill", source: "truck-shadow", paint: { "fill-color": "#000", "fill-opacity": 0.35 } }, BLD[0]);
+    map.addSource("truck", { type: "geojson", data: { type: "FeatureCollection", features: fs } });
+    map.addLayer({ id: "truck", type: "fill-extrusion", source: "truck", paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 1 } });
+  } else {
+    map.getSource("truck").setData({ type: "FeatureCollection", features: fs });
+    map.getSource("truck-shadow").setData(shadow);
+  }
+}
+
+// ---------- stops + delivery timeline ----------
+let stopM = 0, stopN = 0, legStart = 0, pinMk = null, tagMk = null, phase = 2, legStartTime = Date.now();
+const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function setPhase(p){
+  phase = p;
+  [...$("tl").children].forEach((li, i) => { li.className = i < p ? "ok" : (i === p ? "now" : ""); li.querySelector(".d").textContent = i < p ? "✓" : ""; });
+  if (p < 5) $("t" + p).textContent = clock(new Date());
+  const s = $("status");
+  s.classList.toggle("done", p >= 4);
+  $("statusTxt").textContent = ["Order received", "Picked up", "Out for delivery", "Arriving soon", "Delivered"][Math.min(p, 4)];
+}
+function nextStop(){
+  legStart = TRUCK_STATE.m;
+  stopM = TRUCK_STATE.m + (stopN === 0 ? 650 : Math.max(600, Math.min(1300, LEN * 0.27)));   // first drop-off comes quickly
+  stopN++;
+  legStartTime = Date.now();
+  $("addr").textContent = STOP_NAMES[(stopN - 1) % STOP_NAMES.length];
+  $("gStop").textContent = stopN;
+  $("trk").textContent = "PDLF-" + (24816 + stopN);
+  const now = Date.now();
+  $("t0").textContent = clock(new Date(now - 42 * 60000));
+  $("t1").textContent = clock(new Date(now - 18 * 60000));
+  for (let i = 3; i < 5; i++) $("t" + i).textContent = "";
+  setPhase(2);
+  if (!pinMk) {
+    const el = document.createElement("div"); el.className = "pin"; el.innerHTML = '<span id="pinTxt">Drop-off</span><div class="dot"><i></i></div>';
+    pinMk = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(pointAt(stopM)).addTo(map);
+  }
+  pinMk.setLngLat(besideAt(stopM, 9).p);
+}
+
+// ---------- chase camera ----------
+let follow = true, holdUntil = 0, camZoom = CAM_ZOOM, camPitch = CAM_PITCH, cam = null;
+function updateCamera(dt, H){
+  if (!follow || performance.now() < holdUntil) { cam = null; return; }
+  const t = TRUCK_STATE;
+  const want = geoBearing(pointAt(t.m - 10), pointAt(t.m + 35));
+  if (!cam) { const c = map.getCenter(); cam = { xy: toXY([c.lng, c.lat], O), b: map.getBearing(), z: map.getZoom(), p: map.getPitch() }; }
+  cam.b += angDiff(want, cam.b) * (1 - Math.exp(-dt / CAM_EASE));
+  cam.z += (camZoom - cam.z) * (1 - Math.exp(-dt / 1.2));
+  cam.p += (camPitch - cam.p) * (1 - Math.exp(-dt / 1.0));
+  // keep the truck in the lower third, looking up the road ahead
+  const ppm = 512 * Math.pow(2, cam.z) / (40075016.686 * Math.cos(rad(t.pos[1])));
+  const lead = (H * 0.17) / ppm / Math.max(0.3, Math.cos(rad(cam.p))), th = rad(cam.b);
+  const target = [t.gxy[0] + Math.sin(th) * lead, t.gxy[1] + Math.cos(th) * lead];
+  const k = 1 - Math.exp(-dt / 0.45);
+  cam.xy = [cam.xy[0] + (target[0] - cam.xy[0]) * k, cam.xy[1] + (target[1] - cam.xy[1]) * k];
+  map.jumpTo({ center: toLL(cam.xy, O), bearing: cam.b, zoom: cam.z, pitch: cam.p });
+}
+["dragstart", "wheel", "touchstart", "rotatestart", "pitchstart"].forEach(ev => map.on(ev, e => {
+  if (e && e.originalEvent && follow) { holdUntil = performance.now() + 10000; cam = null; }
+}));
+
+// ---------- animation loop ----------
+const angDiff = (to, from) => ((to - from + 540) % 360) - 180;
+const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+let last = performance.now(), uiT = 0;
+function frame(now){
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  const t = TRUCK_STATE, box_ = map.getContainer(), H = box_.clientHeight;
+  // speed: cruise on straights, ease off into turns, stop at each stop
+  const turn = Math.abs(angDiff(geoBearing(pointAt(t.m + 20), pointAt(t.m + 34)), geoBearing(pointAt(t.m - 4), pointAt(t.m + 6))));
+  const toStop = stopM - t.m;
+  let target = CRUISE_MPH * Math.max(0.32, Math.min(1, 1 - turn / 120));
+  if (toStop < 80) target = Math.min(target, Math.max(5, toStop / 80 * CRUISE_MPH));   // brake into the stop
+  if (t.wait > 0) { t.wait -= dt; target = 0; if (t.wait <= 0) { nextStop(); toast("Next delivery is on the way"); } }
+  t.mph += (target - t.mph) * Math.min(1, dt * (target < t.mph ? 1.6 : 0.7));
+  if (t.wait <= 0 && stopM - t.m < 1.5) { t.wait = 5; t.mph = 0; setPhase(5); $("t4").textContent = clock(new Date()); $("statusTxt").textContent = "Delivered"; toast("✅ Delivered! Signed for by the customer"); }
+  if (phase === 2 && t.wait <= 0 && stopM - t.m < 260) { setPhase(3); toast("📍 Your PDLF driver is almost there"); }
+  t.m += t.mph * MI / 3600 * dt * SIM;
+  placeTruck();
+  moveBuses(dt);
+  updateCamera(dt, H);
+  // labels hide behind buildings just like the truck does
+  const camP = cameraPos(), vfac = Math.max(0.45, Math.sin(rad(map.getPitch())));
+  const ppm = ppmAt(t.pos) || 1, hPx = T_H * ppm * vfac;
+  tagMk.setLngLat(t.pos).setOffset([0, -hPx - 8]);
+  tagMk.getElement().style.opacity = hiddenHeight(t.gxy[0], t.gxy[1], camP) > T_H * 0.7 ? 0 : 1;
+  if (pinMk) { const q = toXY(pinMk.getLngLat().toArray(), O); pinMk.getElement().style.opacity = hiddenHeight(q[0], q[1], camP) > 6 ? 0 : 1; }
+  // panel
+  uiT += dt;
+  if (uiT > .25) {
+    uiT = 0;
+    const rem = Math.max(0, stopM - t.m), leg = Math.max(1, stopM - legStart);
+    $("eta").textContent = t.wait > 0 ? "0" : Math.max(1, Math.round(rem / (CRUISE_MPH * 0.7 * MI / 3600) / 60));
+    $("gDist").textContent = (rem / MI).toFixed(2);
+    $("gSpeed").textContent = Math.round(t.mph);
+    $("hSpeed").textContent = Math.round(t.mph);
+    $("hDir").textContent = DIRS[Math.round(((t.brg % 360) + 360) % 360 / 45) % 8];
+    $("bar").style.width = (t.wait > 0 ? 100 : Math.min(100, (1 - rem / leg) * 100)).toFixed(1) + "%";
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- start ----------
+map.on("load", async () => {
+  styleCity();
+  await buildRoute();
+  TRUCK_STATE.m = 0; TRUCK_STATE.mph = 0;
+  placeTruck();
+  const tag = document.createElement("div"); tag.className = "dtag"; tag.textContent = "PDLF · UNIT 07";
+  tagMk = new maplibregl.Marker({ element: tag, anchor: "bottom" }).setLngLat(TRUCK_STATE.pos).addTo(map);
+  nextStop();
+  // start right behind the truck
+  const t = TRUCK_STATE; map.jumpTo({ center: t.pos, zoom: CAM_ZOOM, pitch: CAM_PITCH, bearing: geoBearing(pointAt(t.m - 10), pointAt(t.m + 35)) });
+  $("loading").remove();
+  map.on("sourcedata", e => { if (e.sourceId === vecSrc && e.tile) scheduleBldIndex(); });
+  requestAnimationFrame(frame);
+});
+
+// ---------- controls ----------
+let toastT = 0;
+function toast(msg){ const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2600); }
+function setFollow(on){ follow = on; holdUntil = 0; cam = null; $("bFollow").classList.toggle("on", on); }
+$("bFollow").addEventListener("click", () => { setFollow(!follow); toast(follow ? "Following your driver" : "Free map: move it however you like"); });
+$("b3d").addEventListener("click", () => {
+  camPitch = camPitch > 5 ? 0 : CAM_PITCH; $("b3d").classList.toggle("on", camPitch > 5);
+  if (!follow) map.easeTo({ pitch: camPitch, duration: 700 });
+});
+$("bIn").addEventListener("click", () => { if (follow) camZoom = Math.min(19, camZoom + .5); else map.easeTo({ zoom: map.getZoom() + 1, duration: 500 }); });
+$("bOut").addEventListener("click", () => { if (follow) camZoom = Math.max(14.5, camZoom - .5); else map.easeTo({ zoom: map.getZoom() - 1, duration: 500 }); });
+$("bAll").addEventListener("click", () => {
+  if (!COURSE.length) return;
+  setFollow(false);
+  let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
+  COURSE.forEach(q => { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); });
+  try { map.fitBounds([[x0, y0], [x1, y1]], { padding: 50, pitch: 45, bearing: map.getBearing(), duration: 1400 }); }
+  catch (e) { map.easeTo({ center: [(x0 + x1) / 2, (y0 + y1) / 2], zoom: 15.3, pitch: 45, duration: 1400 }); }
+  toast("Whole route. Tap Follow to ride along again.");
+});
+
+}
+</script>
+</body>
+</html>
+

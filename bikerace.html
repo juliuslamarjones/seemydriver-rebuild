@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOUSTON PELOTON LIVE — Cycling Marathon Fleet Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: "Inter", sans-serif; }
+    .brand-font { font-family: "Russo One", sans-serif; letter-spacing: 0.03em; }
+    .leaflet-control-attribution, .leaflet-control-zoom { display: none !important; }
+    #map-stage.is-3d #map { transform: perspective(760px) rotateX(24deg) scale(1.1); transform-origin: 50% 56%; }
+    #map { transform: perspective(760px) rotateX(0deg) scale(1); transform-origin: 50% 50%; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+    .wheelRear { transform-box: view-box; transform-origin: 28px 66px; animation: spinWheel 0.55s linear infinite; }
+    .wheelFront { transform-box: view-box; transform-origin: 92px 66px; animation: spinWheel 0.55s linear infinite; }
+    @keyframes spinWheel { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .pedalCrank { transform-box: view-box; transform-origin: 54px 66px; animation: spinWheel 0.7s linear infinite; }
+    .riderBob { transform-box: view-box; transform-origin: 60px 44px; animation: aeroBob 0.35s ease-in-out infinite alternate; }
+    @keyframes aeroBob { from { transform: translateY(0px); } to { transform: translateY(-1.8px); } }
+    .pulseRing { transform-box: fill-box; transform-origin: center; animation: ring 1.8s ease-out infinite; }
+    @keyframes ring { 0% { transform: scale(0.75); opacity: 0.85; } 100% { transform: scale(1.45); opacity: 0; } }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-3 sm:p-6 select-none">
+  <div id="main-card" class="w-full max-w-md bg-zinc-900 text-white rounded-3xl shadow-[0_24px_60px_rgba(0,0,0,0.68)] border border-cyan-400/45 overflow-hidden">
+    <div class="px-3.5 py-3.5 bg-zinc-950 border-b border-cyan-500/25 flex items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="w-20 h-16 rounded-2xl overflow-hidden shrink-0 border-2 border-cyan-400/75 shadow-lg flex items-center justify-center bg-slate-900">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 92" class="w-full h-full" aria-label="Cyclist with spinning wheels">
+            <defs>
+              <radialGradient id="bkBg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#1e293b"/><stop offset="1" stop-color="#09090b"/></radialGradient>
+            </defs>
+            <rect width="120" height="92" fill="url(#bkBg)"/>
+            <line x1="6" y1="81" x2="114" y2="81" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" opacity="0.45"/>
+            <g class="wheelRear">
+              <circle cx="28" cy="66" r="14" fill="none" stroke="#e2e8f0" stroke-width="3.2"/>
+              <line x1="28" y1="52" x2="28" y2="80" stroke="#94a3b8" stroke-width="1.3"/>
+              <line x1="14" y1="66" x2="42" y2="66" stroke="#94a3b8" stroke-width="1.3"/>
+              <line x1="18" y1="56" x2="38" y2="76" stroke="#94a3b8" stroke-width="1.3"/>
+              <line x1="38" y1="56" x2="18" y2="76" stroke="#94a3b8" stroke-width="1.3"/>
+            </g>
+            <g class="wheelFront">
+              <circle cx="92" cy="66" r="14" fill="none" stroke="#e2e8f0" stroke-width="3.2"/>
+              <line x1="92" y1="52" x2="92" y2="80" stroke="#94a3b8" stroke-width="1.3"/>
+              <line x1="78" y1="66" x2="106" y2="66" stroke="#94a3b8" stroke-width="1.3"/>
+              <line x1="82" y1="56" x2="102" y2="76" stroke="#94a3b8" stroke-width="1.3"/>
+              <line x1="102" y1="56" x2="82" y2="76" stroke="#94a3b8" stroke-width="1.3"/>
+            </g>
+            <polygon points="28,66 54,66 44,44" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linejoin="round"/>
+            <polygon points="54,66 44,44 76,44" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linejoin="round"/>
+            <line x1="76" y1="44" x2="92" y2="66" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+            <path d="M74 44 L82 44 Q86 44 86 49 L81 51" fill="none" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round"/>
+            <g class="pedalCrank">
+              <circle cx="54" cy="66" r="4" fill="#facc15"/>
+              <line x1="54" y1="60" x2="54" y2="72" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/>
+            </g>
+            <g class="riderBob">
+              <line x1="44" y1="44" x2="55" y2="63" stroke="#0f172a" stroke-width="5.5" stroke-linecap="round"/>
+              <line x1="43" y1="43" x2="65" y2="29" stroke="#facc15" stroke-width="7.5" stroke-linecap="round"/>
+              <line x1="64" y1="30" x2="81" y2="44" stroke="#fde68a" stroke-width="4.2" stroke-linecap="round"/>
+              <circle cx="72" cy="21" r="6.8" fill="#fde68a"/>
+              <path d="M65 19 Q73 12 81 20 Z" fill="#22d3ee"/>
+            </g>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span class="text-[10px] uppercase tracking-widest text-cyan-300 font-black">Live Peloton Fleet</span>
+          </div>
+          <h1 id="company-name" class="brand-font italic text-base sm:text-lg uppercase leading-tight text-white">HTX CYCLING MARATHON</h1>
+          <p id="sub-tagline" class="text-[11px] text-zinc-400 font-semibold truncate">Memorial Park Loop &bull; 4 Riders Live</p>
+        </div>
+      </div>
+      <button id="btn-fit-all" type="button" class="bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-[10.5px] font-black uppercase tracking-wider px-2.5 py-2.5 rounded-xl shrink-0 shadow-sm text-center leading-tight cursor-pointer">VIEW<br>PACK</button>
+    </div>
+    <div id="map-stage" class="is-3d relative w-full h-[360px] bg-zinc-800 overflow-hidden">
+      <div id="map" class="w-full h-full"></div>
+      <button id="drop-pill" type="button" class="absolute top-3 left-3 z-[500] bg-zinc-950/90 hover:bg-zinc-900 text-cyan-300 text-[10px] font-black uppercase tracking-wider px-3 py-1.5 rounded-full shadow border border-cyan-400/35 cursor-pointer">MEMORIAL PARK &bull; RACE COURSE</button>
+      <div class="absolute top-3 right-3 z-[500] flex flex-col items-end gap-1.5">
+        <button id="btn-3d" type="button" class="bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-[11px] font-black px-2.5 py-1 rounded-lg shadow cursor-pointer">3D ON</button>
+        <button id="btn-follow" type="button" class="bg-zinc-950/90 hover:bg-zinc-900 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow border border-zinc-700 cursor-pointer">Follow #101</button>
+        <div class="flex flex-col bg-zinc-950/90 rounded-lg shadow border border-zinc-700 overflow-hidden">
+          <button id="btn-zoom-in" type="button" class="w-7 h-7 text-white font-black text-sm hover:bg-zinc-800 cursor-pointer">+</button>
+          <button id="btn-zoom-out" type="button" class="w-7 h-7 text-white font-black text-sm hover:bg-zinc-800 border-t border-zinc-700 cursor-pointer">&minus;</button>
+        </div>
+      </div>
+      <div id="rider-card" class="hidden absolute bottom-3 left-3 right-3 z-[520] bg-zinc-950/95 backdrop-blur rounded-2xl border border-cyan-400/50 p-3 shadow-2xl">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="rc-dot" class="w-3.5 h-3.5 rounded-full shrink-0 border border-white/40"></span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span id="rc-bib" class="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-800 text-cyan-300">#101</span>
+                <span id="rc-status" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 truncate">Tracking Live</span>
+              </div>
+              <div id="rc-name" class="text-sm font-black text-white truncate mt-0.5">Devon Brooks</div>
+            </div>
+          </div>
+          <button id="rc-close" type="button" class="text-zinc-400 hover:text-white text-xs font-black px-2 py-1 rounded-lg bg-zinc-800/80 cursor-pointer">&times;</button>
+        </div>
+        <div class="mt-2.5 grid grid-cols-3 gap-2 text-center bg-zinc-900/90 rounded-xl p-2 border border-zinc-800">
+          <div>
+            <div class="text-[9px] uppercase font-bold text-zinc-400">Speed</div>
+            <div id="rc-speed" class="text-xs font-black text-white mt-0.5">21.8 mph</div>
+          </div>
+          <div>
+            <div class="text-[9px] uppercase font-bold text-zinc-400">Distance</div>
+            <div id="rc-miles" class="text-xs font-black text-cyan-300 mt-0.5">18.4 mi</div>
+          </div>
+          <div>
+            <div class="text-[9px] uppercase font-bold text-zinc-400">Sector</div>
+            <div id="rc-sector" class="text-xs font-black text-amber-300 mt-0.5">North Loop</div>
+          </div>
+        </div>
+        <div id="rc-coords" class="mt-2 flex items-center justify-between text-[10px] text-zinc-400">
+          <span>GPS: 29.7645, -95.4425</span>
+          <button id="rc-lock-btn" type="button" class="text-cyan-300 hover:text-cyan-200 font-extrabold uppercase tracking-wider cursor-pointer">Camera Locked</button>
+        </div>
+      </div>
+    </div>
+    <div class="px-4 py-3.5 bg-zinc-900">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">Tap Any Rider (Card + Live Spot)</span>
+        <span id="race-clock" class="text-xs font-black text-cyan-300">01:14:22</span>
+      </div>
+      <div id="fleet-list" class="grid grid-cols-2 gap-1.5 text-[11px]"></div>
+      <div class="mt-3 flex items-center justify-between text-[11px] text-zinc-400 border-t border-zinc-800 pt-2.5">
+        <span>Multi-rider GPS &bull; Zero app download</span>
+        <span>Powered by <strong class="text-cyan-300 font-extrabold">SeeMyDriver</strong></span>
+      </div>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const company = params.get("company") || "HTX CYCLING MARATHON";
+    const tagline = params.get("tagline") || "Memorial Park Loop • 4 Riders Live";
+    document.getElementById("company-name").textContent = company;
+    document.getElementById("sub-tagline").textContent = tagline;
+    const startPt = [29.7645, -95.4425];
+    const courseCorners = [
+      [29.7645, -95.4425],
+      [29.7735, -95.4425],
+      [29.7765, -95.4320],
+      [29.7660, -95.4290],
+      [29.7645, -95.4425]
+    ];
+    let courseCoords = [...courseCorners];
+    const map = L.map("map", { center: startPt, zoom: 16, zoomControl: false, attributionControl: false });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+    const routeCasing = L.polyline(courseCoords, { color: "#09090b", weight: 8.5, opacity: 0.9, lineCap: "round", lineJoin: "round" }).addTo(map);
+    const routeCore = L.polyline(courseCoords, { color: "#22d3ee", weight: 4.2, opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(map);
+    async function buildRealCyclingRoute() {
+      try {
+        const pts = courseCorners.map(c => c[1] + "," + c[0]).join(";");
+        const url = "https://router.project-osrm.org/route/v1/driving/" + pts + "?overview=full&geometries=geojson";
+        const res = await fetch(url);
+        const data = await res.json();
+        const coords = data && data.routes && data.routes[0] && data.routes[0].geometry && data.routes[0].geometry.coordinates;
+        if (coords && coords.length > 5) {
+          courseCoords = coords.map(([lng, lat]) => [lat, lng]);
+          routeCasing.setLatLngs(courseCoords);
+          routeCore.setLatLngs(courseCoords);
+          fleet.forEach(r => {
+            r.seg = Math.min(courseCoords.length - 2, Math.floor(r.startPct * (courseCoords.length - 1)));
+          });
+        }
+      } catch (_) {}
+    }
+    function makeCyclistHtml(id, jerseyColor, frameColor, bib) {
+      return [
+        '<div id="rider-wrap-' + id + '" style="width:84px;height:66px;display:flex;align-items:center;justify-content:center;cursor:pointer;">',
+        '<svg width="84" height="66" viewBox="0 0 120 92" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 5px 7px rgba(0,0,0,0.72));">',
+        '<circle class="pulseRing" cx="60" cy="66" r="24" fill="' + frameColor + '" opacity="0.32"/>',
+        '<ellipse cx="60" cy="80" rx="38" ry="7" fill="#09090b" opacity="0.58"/>',
+        '<g class="wheelRear"><circle cx="28" cy="66" r="14" fill="none" stroke="#f8fafc" stroke-width="3.4"/><line x1="28" y1="52" x2="28" y2="80" stroke="#cbd5e1" stroke-width="1.4"/><line x1="14" y1="66" x2="42" y2="66" stroke="#cbd5e1" stroke-width="1.4"/><line x1="18" y1="56" x2="38" y2="76" stroke="#cbd5e1" stroke-width="1.4"/><line x1="38" y1="56" x2="18" y2="76" stroke="#cbd5e1" stroke-width="1.4"/></g>',
+        '<g class="wheelFront"><circle cx="92" cy="66" r="14" fill="none" stroke="#f8fafc" stroke-width="3.4"/><line x1="92" y1="52" x2="92" y2="80" stroke="#cbd5e1" stroke-width="1.4"/><line x1="78" y1="66" x2="106" y2="66" stroke="#cbd5e1" stroke-width="1.4"/><line x1="82" y1="56" x2="102" y2="76" stroke="#cbd5e1" stroke-width="1.4"/><line x1="102" y1="56" x2="82" y2="76" stroke="#cbd5e1" stroke-width="1.4"/></g>',
+        '<polygon points="28,66 54,66 44,44" fill="none" stroke="' + frameColor + '" stroke-width="3.2" stroke-linejoin="round"/>',
+        '<polygon points="54,66 44,44 76,44" fill="none" stroke="' + frameColor + '" stroke-width="3.2" stroke-linejoin="round"/>',
+        '<line x1="76" y1="44" x2="92" y2="66" stroke="' + frameColor + '" stroke-width="3.2" stroke-linecap="round"/>',
+        '<g class="pedalCrank"><circle cx="54" cy="66" r="4" fill="#ffffff"/><line x1="54" y1="60" x2="54" y2="72" stroke="#f8fafc" stroke-width="2.5" stroke-linecap="round"/></g>',
+        '<g class="riderBob">',
+        '<line x1="44" y1="44" x2="55" y2="63" stroke="#09090b" stroke-width="5.8" stroke-linecap="round"/>',
+        '<line x1="43" y1="43" x2="65" y2="29" stroke="' + jerseyColor + '" stroke-width="8" stroke-linecap="round"/>',
+        '<line x1="64" y1="30" x2="81" y2="44" stroke="#fde68a" stroke-width="4.2" stroke-linecap="round"/>',
+        '<circle cx="72" cy="21" r="7" fill="#fde68a" stroke="#09090b" stroke-width="1.4"/>',
+        '<path d="M65 19 Q73 12 81 20 Z" fill="' + jerseyColor + '"/>',
+        '</g>',
+        '<rect x="44" y="4" width="32" height="14" rx="7" fill="#09090b" stroke="' + jerseyColor + '" stroke-width="1.5"/>',
+        '<text x="60" y="14" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="900" font-family="Inter,sans-serif">#' + bib + '</text>',
+        '</svg></div>'
+      ].join("");
+    }
+    const fleet = [
+      { id: 1, bib: "101", name: "Devon Brooks", role: "Lead Rider", jersey: "#facc15", frame: "#22d3ee", speed: 21.8, pxSpeed: 1.45, startPct: 0.35, seg: 0, frac: 0.2, miles: 18.4, sector: "North Loop" },
+      { id: 2, bib: "204", name: "Maya Lin", role: "Chase Pack", jersey: "#f43f5e", frame: "#fb7185", speed: 19.6, pxSpeed: 1.32, startPct: 0.24, seg: 0, frac: 0.2, miles: 18.1, sector: "East Bend" },
+      { id: 3, bib: "318", name: "Carlos Vega", role: "Pace Group", jersey: "#34d399", frame: "#10b981", speed: 17.9, pxSpeed: 1.18, startPct: 0.13, seg: 0, frac: 0.2, miles: 17.6, sector: "Bayou Straight" },
+      { id: 4, bib: "499", name: "Tasha Reed", role: "Sag Sweeper", jersey: "#a855f7", frame: "#c084fc", speed: 15.4, pxSpeed: 1.05, startPct: 0.02, seg: 0, frac: 0.2, miles: 17.0, sector: "South Gate" }
+    ];
+    let focusRiderId = 1;
+    let followMode = true;
+    let cardOpen = false;
+    const sectors = ["North Loop", "East Bend", "Bayou Straight", "South Gate"];
+    fleet.forEach(r => {
+      const icon = L.divIcon({ html: makeCyclistHtml(r.id, r.jersey, r.frame, r.bib), className: "", iconSize: [84, 66], iconAnchor: [42, 54] });
+      r.marker = L.marker(courseCoords[0], { icon, zIndexOffset: 700 - r.id * 10 }).addTo(map);
+      r.marker.on("click", () => selectRider(r.id, true));
+    });
+    buildRealCyclingRoute();
+    function selectRider(id, lockCamera = true) {
+      focusRiderId = id;
+      followMode = lockCamera;
+      cardOpen = true;
+      const r = fleet.find(x => x.id === id);
+      if (!r) return;
+      document.getElementById("btn-follow").textContent = "Follow #" + r.bib;
+      document.getElementById("rider-card").classList.remove("hidden");
+      if (lockCamera) map.setView(r.marker.getLatLng(), 16);
+      updateRiderCard();
+      renderFleetCards();
+    }
+    function updateRiderCard() {
+      if (!cardOpen) return;
+      const r = fleet.find(x => x.id === focusRiderId);
+      if (!r) return;
+      const pos = r.marker.getLatLng();
+      document.getElementById("rc-dot").style.background = r.jersey;
+      document.getElementById("rc-bib").textContent = "#" + r.bib + " • " + r.role;
+      document.getElementById("rc-status").textContent = followMode ? "Tracking Live" : "Free Map";
+      document.getElementById("rc-name").textContent = r.name;
+      document.getElementById("rc-speed").textContent = r.speed.toFixed(1) + " mph";
+      document.getElementById("rc-miles").textContent = r.miles.toFixed(1) + " mi";
+      document.getElementById("rc-sector").textContent = r.sector;
+      document.getElementById("rc-coords").firstElementChild.textContent = "GPS: " + pos.lat.toFixed(4) + ", " + pos.lng.toFixed(4);
+      document.getElementById("rc-lock-btn").textContent = followMode ? "Camera Locked" : "Lock Camera";
+    }
+    document.getElementById("rc-close").addEventListener("click", () => {
+      cardOpen = false;
+      document.getElementById("rider-card").classList.add("hidden");
+      renderFleetCards();
+    });
+    document.getElementById("rc-lock-btn").addEventListener("click", () => {
+      followMode = !followMode;
+      const r = fleet.find(x => x.id === focusRiderId);
+      if (followMode && r) map.setView(r.marker.getLatLng(), 16);
+      updateRiderCard();
+    });
+    const fleetListEl = document.getElementById("fleet-list");
+    function renderFleetCards() {
+      fleetListEl.innerHTML = fleet.map(r => {
+        const active = cardOpen && focusRiderId === r.id;
+        const cls = active ? "bg-zinc-800 border-cyan-400" : "bg-zinc-950/70 border-zinc-800 hover:border-zinc-600";
+        return '<button type="button" data-rid="' + r.id + '" class="flex items-center justify-between px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ' + cls + '">' +
+          '<div class="flex items-center gap-2 min-w-0"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:' + r.jersey + '"></span><span class="font-extrabold text-white truncate">#' + r.bib + ' ' + r.name + '</span></div>' +
+          '<span class="text-[10px] font-bold text-zinc-400 shrink-0 ml-1">' + r.miles.toFixed(1) + ' mi</span>' +
+        '</button>';
+      }).join("");
+      fleetListEl.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          selectRider(Number(btn.getAttribute("data-rid")), true);
+        });
+      });
+    }
+    renderFleetCards();
+    let elapsedSec = 4462;
+    setInterval(() => {
+      if (courseCoords.length < 2) return;
+      fleet.forEach(r => {
+        if (r.seg >= courseCoords.length - 1) r.seg = 0;
+        const a = courseCoords[r.seg];
+        const b = courseCoords[(r.seg + 1) % courseCoords.length];
+        const pa = map.latLngToLayerPoint(a);
+        const pb = map.latLngToLayerPoint(b);
+        const segPx = Math.max(1, Math.hypot(pb.x - pa.x, pb.y - pa.y));
+        const lat = a[0] + (b[0] - a[0]) * r.frac;
+        const lng = a[1] + (b[1] - a[1]) * r.frac;
+        const here = [lat, lng];
+        r.marker.setLatLng(here);
+        const wrap = document.getElementById("rider-wrap-" + r.id);
+        if (wrap) {
+          const dir = pb.x < pa.x ? -1 : 1;
+          wrap.style.transform = "scaleX(" + dir + ")";
+        }
+        r.frac += r.pxSpeed / segPx;
+        r.miles += 0.00055 * r.pxSpeed;
+        if (r.frac >= 1) {
+          r.frac -= 1;
+          r.seg = (r.seg + 1) % (courseCoords.length - 1);
+          r.sector = sectors[r.seg % sectors.length];
+        }
+        if (followMode && r.id === focusRiderId) {
+          map.panTo(here, { animate: false });
+        }
+      });
+      updateRiderCard();
+    }, 50);
+    setInterval(() => {
+      elapsedSec++;
+      const hrs = String(Math.floor(elapsedSec / 3600)).padStart(2, "0");
+      const mins = String(Math.floor((elapsedSec % 3600) / 60)).padStart(2, "0");
+      const secs = String(elapsedSec % 60).padStart(2, "0");
+      document.getElementById("race-clock").textContent = hrs + ":" + mins + ":" + secs;
+      renderFleetCards();
+    }, 1000);
+    let is3d = true;
+    const btn3d = document.getElementById("btn-3d");
+    btn3d.addEventListener("click", () => {
+      is3d = !is3d;
+      document.getElementById("map-stage").classList.toggle("is-3d", is3d);
+      btn3d.textContent = is3d ? "3D ON" : "2D";
+    });
+    document.getElementById("btn-fit-all").addEventListener("click", () => {
+      followMode = false;
+      document.getElementById("btn-follow").textContent = "All Riders";
+      const group = L.featureGroup(fleet.map(r => r.marker));
+      map.fitBounds(group.getBounds().pad(0.25));
+      updateRiderCard();
+      renderFleetCards();
+    });
+    document.getElementById("btn-follow").addEventListener("click", () => {
+      selectRider(focusRiderId, true);
+    });
+    document.getElementById("btn-zoom-in").addEventListener("click", () => map.zoomIn());
+    document.getElementById("btn-zoom-out").addEventListener("click", () => map.zoomOut());
+    document.getElementById("drop-pill").addEventListener("click", () => map.fitBounds(routeCore.getBounds().pad(0.15)));
+  </script>
+</body>
+</html>

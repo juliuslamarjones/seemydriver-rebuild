@@ -23,13 +23,33 @@
         if (!firebase.apps.length) { firebase.initializeApp(firebaseConfig); }
         const db = firebase.database();
         window.db = db;
+
+        // Invisible sign-in: this phone gets its own ID. The first phone to open a dispatch link
+        // claims the trip, and the database rules let only that phone (and the dispatcher) update it.
+        window.smdEnsureAuth = function () {
+            const a = firebase.auth();
+            if (a.currentUser) return Promise.resolve(a.currentUser);
+            if (window.__smdAuthPromise) return window.__smdAuthPromise;
+            window.__smdAuthPromise = new Promise((res, rej) => {
+                const un = a.onAuthStateChanged((u) => {
+                    un();
+                    if (u) res(u);
+                    else a.signInAnonymously().then((c) => res(c.user)).catch(rej);
+                });
+            }).catch((e) => { window.__smdAuthPromise = null; throw e; });
+            return window.__smdAuthPromise;
+        };
+        try { window.smdEnsureAuth().catch(() => {}); } catch (e) {}
     </script>
 
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Mapbox GL JS -->
-    <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet" />
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+    <script src="/js/smd-city3d.js?v=84"></script>
+    <script src="/js/smd-eyes.js?v=1"></script>
 
     <style>
         .mapboxgl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; padding: 14px !important; }
@@ -72,15 +92,15 @@
         <div class="w-full h-[400px] bg-neutral-900 border border-neutral-800 rounded-3xl relative overflow-hidden shadow-2xl">
             <div id="driver-map-container" class="w-full h-full"></div>
             
-            <!-- GPS Badge -->
-            <div id="gps-badge" class="absolute top-3 left-3 z-20 bg-black/85 border border-neutral-800 rounded-xl px-3 py-1 font-mono text-[11px] font-bold text-amber-400 backdrop-blur-md shadow-lg">
-                GPS: searching… · v68
+            <!-- GPS badge with the 3D button right under it (stacked, so they never overlap; the zoom buttons stay top-right) -->
+            <div id="smd-map-topleft" style="position:absolute;top:12px;left:12px;z-index:20;display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:calc(100% - 64px);pointer-events:none;">
+                <div id="gps-badge" class="bg-black/85 border border-neutral-800 rounded-xl px-3 py-1 font-mono text-[11px] font-bold text-amber-400 backdrop-blur-md shadow-lg" style="max-width:100%;">
+                    GPS: searching… · v68
+                </div>
+                <button type="button" id="driver-3d-btn" onclick="window.toggleDriver3D()" class="bg-[#12141c] hover:bg-neutral-800 border border-neutral-800 text-amber-400 font-bold text-xs px-3.5 py-2 rounded-xl shadow-xl cursor-pointer transition" style="pointer-events:auto;">
+                    🌐 3D: ON
+                </button>
             </div>
-
-            <!-- 3D Toggle -->
-            <button type="button" id="driver-3d-btn" onclick="window.toggleDriver3D()" class="absolute top-3 right-3 z-20 bg-[#12141c] hover:bg-neutral-800 border border-neutral-800 text-amber-400 font-bold text-xs px-3.5 py-2 rounded-xl shadow-xl cursor-pointer transition">
-                🌐 3D: ON
-            </button>
 
             <!-- Map Controls -->
             <div class="absolute bottom-4 left-4 right-4 z-20 flex justify-between items-center">
@@ -94,6 +114,7 @@
 
         <!-- Action Buttons -->
         <div class="flex flex-col gap-3 pb-4">
+            <div id="smd-keep-open-banner" class="w-full" style="background:linear-gradient(90deg,rgba(251,191,36,.16),rgba(251,191,36,.06));border:1px solid rgba(251,191,36,.45);color:#fde68a;border-radius:16px;padding:12px 14px;font-weight:800;font-size:14px;line-height:1.35;display:flex;align-items:center;gap:10px;"><span style="font-size:22px;line-height:1">&#128064;</span><span>Keep the screen open on the drive so your customer can see you.</span></div>
             <button onclick="window.textCustomerLink()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-black text-sm py-3.5 rounded-2xl transition shadow-lg cursor-pointer flex items-center justify-center gap-2">
                 💬 Text Live Tracking Link to Customer
             </button>
@@ -119,27 +140,45 @@
         let activeSessionId = null;
         let lastRouteFetchTime = 0;
 
+        const S3 = window.SMD3D || null;
+        let routeCoords = null, follow = true, camB = null, chaseAfter = 0, drone = null;
         function initDriverMap() {
             driverMap = new mapboxgl.Map({
                 container: 'driver-map-container',
-                style: {
+                maxPitch: 70,
+                style: S3 ? S3.STYLE : {
                     version: 8,
                     sources: { 'osm': { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256 } },
                     layers: [{ id: 'osm-raster', type: 'raster', source: 'osm' }]
                 },
                 center: [currentDestLng, currentDestLat],
-                zoom: 15,
-                pitch: 55,
+                zoom: S3 ? 17 : 15,
+                pitch: S3 ? 60 : 55,
                 bearing: -17,
                 antialias: true
             });
+            if (S3) S3.dress(driverMap);
+            // DRONE camera: follows the truck; drag to fly around it, pinch to climb / drop, DRONE button = fly-over
+            if (S3) {
+                drone = S3.drone(driverMap, { zoom: 18.3, pitch: 60, onButton: () => { follow = true; chaseAfter = 0; } });
+                drone.button();
+                const chase = () => {
+                    requestAnimationFrame(chase);
+                    if (!driverMarker || !follow || Date.now() < chaseAfter) { drone.release(); return; }
+                    const p = driverMarker.getLngLat();
+                    drone.flat = !isDriver3D;
+                    if (routeCoords) S3.keepTrees(driverMap, routeCoords, [p.lng, p.lat]);
+                    drone.track({ lng: p.lng, lat: p.lat, bearing: driverMarker.brg || 0 });
+                };
+                requestAnimationFrame(chase);
+            }
             driverMap.addControl(new mapboxgl.NavigationControl(), 'top-right');
 
             driverMap.on('load', () => {
                 // Add Destination Marker
-                const destEl = document.createElement('div');
-                destEl.innerHTML = `<div style="width: 24px; height: 24px; background: #ef4444; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 15px rgba(239,68,68,0.8);"></div>`;
-                destMarker = new mapboxgl.Marker(destEl).setLngLat([currentDestLng, currentDestLat]).addTo(driverMap);
+                const destEl = S3 ? S3.pinElement('DROP-OFF') : document.createElement('div');
+                if (!S3) destEl.innerHTML = `<div style="width: 24px; height: 24px; background: #ef4444; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 15px rgba(239,68,68,0.8);"></div>`;
+                destMarker = new mapboxgl.Marker({ element: destEl }).setLngLat([currentDestLng, currentDestLat]).addTo(driverMap);
 
                 // Add Solid Dark Blue Route Line Source & Layer
                 driverMap.addSource('route-line', {
@@ -151,7 +190,8 @@
                     }
                 });
 
-                driverMap.addLayer({
+                if (S3) S3.routeLayers(driverMap, 'route-line', 'route-line-layer');
+                else driverMap.addLayer({
                     id: 'route-line-layer',
                     type: 'line',
                     source: 'route-line',
@@ -174,6 +214,8 @@
 
                 if (data && data.routes && data.routes.length > 0) {
                     const coords = data.routes[0].geometry.coordinates;
+                    if (S3 && !routeCoords) { try { S3.plantTrees(driverMap, coords, [originLng, originLat]); } catch (e) {} }
+                    routeCoords = coords;
                     if (driverMap && driverMap.getSource('route-line')) {
                         driverMap.getSource('route-line').setData({
                             type: 'Feature',
@@ -194,8 +236,8 @@
             if (!driverMap) return;
             isDriver3D = !isDriver3D;
             driverMap.easeTo({
-                pitch: isDriver3D ? 55 : 0,
-                bearing: isDriver3D ? -17 : 0,
+                pitch: isDriver3D ? (S3 ? 60 : 55) : 0,
+                bearing: isDriver3D ? (S3 && camB != null ? camB : -17) : 0,
                 duration: 1000
             });
             const btn = document.getElementById('driver-3d-btn');
@@ -208,13 +250,15 @@
             const bounds = new mapboxgl.LngLatBounds();
             bounds.extend([driverPos.lng, driverPos.lat]);
             bounds.extend([currentDestLng, currentDestLat]);
+            follow = false;
             driverMap.fitBounds(bounds, { padding: 80, maxZoom: 16, duration: 1000 });
         };
 
         window.recenterDriverMap = function() {
             if (!driverMap || !driverMarker) return;
             const pos = driverMarker.getLngLat();
-            driverMap.flyTo({ center: [pos.lng, pos.lat], zoom: 17, pitch: 55, duration: 1000 });
+            follow = true; chaseAfter = Date.now() + 1100; if (drone) drone.recenter();
+            driverMap.flyTo({ center: [pos.lng, pos.lat], zoom: 17, pitch: S3 ? 60 : 55, duration: 1000 });
         };
 
         window.openDriverDirections = function() {
@@ -273,9 +317,15 @@
 
                     const lngLat = [lng, lat];
                     if (!driverMarker) {
-                        const el = createVehicleElement();
-                        driverMarker = new mapboxgl.Marker(el).setLngLat(lngLat).addTo(driverMap);
-                        driverMap.flyTo({ center: lngLat, zoom: 16 });
+                        if (S3) {
+                            driverMarker = S3.vehicleMarker(driverMap, { kind: window.SMD_VEHICLE_KIND || 'monster', colors: window.SMD_VEHICLE_COLORS || null, glide: true }).setLngLat(lngLat);
+                            chaseAfter = Date.now() + 1100;
+                            driverMap.flyTo({ center: lngLat, zoom: 18.3, pitch: 60, duration: 1000 });
+                        } else {
+                            const el = createVehicleElement();
+                            driverMarker = new mapboxgl.Marker({ element: el }).setLngLat(lngLat).addTo(driverMap);
+                            driverMap.flyTo({ center: lngLat, zoom: 16 });
+                        }
                     } else {
                         driverMarker.setLngLat(lngLat);
                     }
@@ -284,14 +334,20 @@
                     updateRouteGeometry(lng, lat);
 
                     if (window.db && activeSessionId && activeCompUuid) {
-                        window.db.ref(`companies/${activeCompUuid}/broadcasts/${activeSessionId}`).update({
+                        window.smdEnsureAuth().then((user) => window.db.ref(`companies/${activeCompUuid}/broadcasts/${activeSessionId}`).update({
                             lat: lat,
                             lng: lng,
                             speed: speedMph,
                             heading: heading,
                             driverName: driverName,
+                            driverUid: user.uid,
                             timestamp: Date.now()
-                        }).catch(err => console.error('Firebase sync error:', err));
+                        })).catch(err => {
+                            console.error('Firebase sync error:', err);
+                            if (err && /permission/i.test(String(err.message || err))) {
+                                document.getElementById('gps-badge').textContent = 'This trip is already being driven on another phone';
+                            }
+                        });
                     }
                 }, (error) => {
                     console.error('Geolocation error:', error);
@@ -325,5 +381,59 @@
             window.open(`sms:${clientPhone}?body=` + encodeURIComponent(`Your service provider is on the way! Track live here: ${u}`));
         };
     </script>
+
+<script id="smd-keep-screen-open">
+// KEEP THE SCREEN OPEN (web version): a banner on the broadcast screen, the screen stays awake while
+// broadcasting, and a reminder pops up when the driver comes back from texting the link / another app.
+(function () {
+  var MSG = 'Keep the screen open on the drive so your customer can see you.';
+  var isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  if (isNative) { var b0 = document.getElementById('smd-keep-open-banner'); if (b0) b0.style.display = 'none'; return; } // the installed app tracks with the screen off
+  function isLive() { try { return !!new URLSearchParams(window.location.search).get('session'); } catch (e) { return false; } }
+
+  // 1) screen stays awake while broadcasting
+  var lock = null;
+  function grab() {
+    if (lock || !('wakeLock' in navigator) || document.visibilityState !== 'visible' || !isLive()) return;
+    navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }).catch(function () {});
+  }
+  function drop() { if (lock) { try { lock.release(); } catch (e) {} lock = null; } }
+  setInterval(function () { if (isLive()) grab(); else drop(); }, 3000);
+
+  // 2) reminder pop-up
+  function show(title) {
+    var old = document.getElementById('smd-keep-open-pop'); if (old) old.remove();
+    var o = document.createElement('div');
+    o.id = 'smd-keep-open-pop';
+    o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:20px;';
+    o.innerHTML = '<div style="width:100%;max-width:380px;background:#12141c;border:1.5px solid #fbbf24;border-radius:20px;padding:24px 20px;text-align:center;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.6)">' +
+      '<div style="font-size:40px;line-height:1">&#128064;</div>' +
+      '<div style="margin-top:10px;font-weight:900;font-size:20px;color:#fbbf24">' + title + '</div>' +
+      '<div style="margin-top:10px;font-weight:700;font-size:16px;line-height:1.4;color:#fff">' + MSG + '</div>' +
+      '<button type="button" style="margin-top:18px;width:100%;background:#fbbf24;color:#000;border:none;border-radius:14px;padding:14px;font-weight:900;font-size:15px;cursor:pointer;touch-action:manipulation">Got it</button></div>';
+    o.querySelector('button').addEventListener('click', function () { o.remove(); grab(); });
+    document.body.appendChild(o);
+  }
+
+  // remember when the driver taps Text / Copy link, so the pop-up says "Link sent!" when they come back
+  var sentLink = false, leftAt = 0;
+  function wrap(name) {
+    var f = window[name];
+    if (typeof f !== 'function' || f._smdKeep) return;
+    var w = function () { sentLink = true; return f.apply(this, arguments); };
+    w._smdKeep = true;
+    window[name] = w;
+  }
+  function wrapAll() { wrap('textCustomerLink'); wrap('copyCustomerLink'); }
+  wrapAll(); setInterval(wrapAll, 1500);
+
+  document.addEventListener('visibilitychange', function () {
+    if (!isLive()) return;
+    if (document.visibilityState === 'hidden') { leftAt = Date.now(); return; }
+    if (leftAt && Date.now() - leftAt > 1000) show(sentLink ? 'Link sent!' : 'You’re live again');
+    sentLink = false; leftAt = 0; grab();
+  });
+})();
+</script>
 </body>
 </html>
