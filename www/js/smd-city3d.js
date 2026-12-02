@@ -1,10 +1,10 @@
 // ==========================================================
 // SEEMYDRIVER 3D CITY LOOK (shared by every map in the app)
 //  - same look as the demos: blue glass towers, stone buildings, green grass, sky, sun
-//  - gold route line that buildings hide properly
+//  - gold route line (or blue route line on Kids pages) that buildings hide properly
 //  - street trees planted along the route
 //  - real 3D vehicles (pickup, van, monster truck, or school bus) that sit on the street,
-//    turn with the road, and disappear behind buildings like real objects
+//    snap to the route line, turn with the road, and disappear behind buildings
 // Works with MapLibre (loaded as "mapboxgl" by the shim in each page).
 // ==========================================================
 (function () {
@@ -33,14 +33,29 @@ function poly(p, r, n, rot) {
 const feat = (ring, c, b, h) => ({ type: 'Feature', properties: { c: c, b: b, h: h }, geometry: { type: 'Polygon', coordinates: ring } });
 const EXTRUDE = { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 1 };
 
+function closestOnRoute(ll, coords, origin) {
+    if (!coords || coords.length < 2) return null;
+    const o = origin || coords[0];
+    const p = toXY(ll, o);
+    let bestPt = null, bestDist = Infinity;
+    for (let i = 1; i < coords.length; i++) {
+        const a = toXY(coords[i - 1], o), b = toXY(coords[i], o);
+        const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+        let t = len2 > 0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const qx = a[0] + t * dx, qy = a[1] + t * dy;
+        const d = Math.hypot(p[0] - qx, p[1] - qy);
+        if (d < bestDist) { bestDist = d; bestPt = toLL([qx, qy], o); }
+    }
+    return bestPt ? { pt: bestPt, dist: bestDist } : null;
+}
+
 // ---------- city look ----------
 const BLD_SCALE = 1.15;
 const BLD_H = ['*', BLD_SCALE, ['coalesce', ['get', 'render_height'], 6]];
 const BLD_B = ['*', BLD_SCALE, ['coalesce', ['get', 'render_min_height'], 0]];
 const TOWER = ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#efe7da', 18, '#e2d5c1', 40, '#d3d9e0', 90, '#9dbad6', 170, '#6893bf', 280, '#41709f'];
-// lighter roof colour for the thin cap on top of each building, so roofs read clearly from the drone
 const ROOF = ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#fbf8f2', 18, '#f3ece0', 40, '#eef2f6', 90, '#cfe0ef', 170, '#a9c6e2', 280, '#86a9cc'];
-// buildings rise up out of the ground as you zoom into the city (flat at z13, full height by z14.8)
 const GROW = (e) => ['interpolate', ['linear'], ['zoom'], 13, 0, 14.8, e];
 const BLD_H_G = GROW(BLD_H), BLD_B_G = GROW(BLD_B);
 
@@ -87,7 +102,6 @@ function dressNow(map) {
             BLD.push('smd3d-buildings');
         } catch (e) {}
     }
-    // ROOF CAPS: a thin lighter slab on top of every building (shows once you're down in the city)
     try {
         const own = style.layers.find((l) => l.id === BLD[0]);
         const capSrc = own ? own.source : (BLD[0] === 'smd3d-buildings' ? src : null);
@@ -104,9 +118,7 @@ function dressNow(map) {
     try { map.setSky({ 'sky-color': '#6fb3f2', 'horizon-color': '#f4e6cf', 'sky-horizon-blend': 0.55, 'horizon-fog-blend': 0.6, 'fog-color': '#e6ecf3', 'fog-ground-blend': 0.75 }); } catch (e) {}
     if (map.__smdCine) applyCine(map);
 }
-// MAP CREDIT: the OpenStreetMap / OpenFreeMap credit has to stay on the map (free license),
-// but it can be a small "i" button that only opens when tapped. Put it up top under the +/- zoom
-// buttons so it never sits under the app's own buttons.
+
 function compactCredit(map) {
     if (!map || map.__smdCredit) return;
     try {
@@ -115,7 +127,7 @@ function compactCredit(map) {
         if (!AC) return;
         const old = (map._controls || []).find((c) => c instanceof AC);
         if (old) map.removeControl(old);
-        else if (map.getContainer().querySelector('.maplibregl-ctrl-attrib')) return; // can't find it safely, leave it
+        else if (map.getContainer().querySelector('.maplibregl-ctrl-attrib')) return;
         map.addControl(new AC({ compact: true }), 'top-right');
         map.__smdCredit = true;
         const fold = () => {
@@ -134,26 +146,31 @@ function dress(map) {
     compactCredit(map);
 }
 
-// ---------- gold route line (under the buildings, so they hide it like real life) ----------
+// ---------- route line (blue on Kids pages, gold on Solo/Fleet) ----------
 const ROUTE_PARTS = ['-glow', '-casing', '', '-dash'];
-function routeLayers(map, sourceId, mainId) {
+function routeLayers(map, sourceId, mainId, opts) {
     dressNow(map);
+    opts = opts || {};
+    const isBlue = opts.color === 'blue' || /kids/i.test(window.location.pathname || '');
+    const mainColor = isBlue ? '#2563eb' : '#fbbf24';
+    const glowColor = isBlue ? '#38bdf8' : '#fbbf24';
+    const dashColor = isBlue ? '#eff6ff' : '#fff7d6';
+
     const before = buildingLayers(map).find((id) => map.getLayer(id));
     const add = (id, paint, layout) => {
         if (map.getLayer(id)) return;
         try { map.addLayer({ id: id, type: 'line', source: sourceId, layout: Object.assign({ 'line-join': 'round', 'line-cap': 'round' }, layout || {}), paint: paint }, before); } catch (e) {}
     };
-    add(mainId + '-glow', { 'line-color': '#fbbf24', 'line-width': 22, 'line-opacity': 0.28, 'line-blur': 7 });
+    add(mainId + '-glow', { 'line-color': glowColor, 'line-width': 22, 'line-opacity': 0.30, 'line-blur': 7 });
     add(mainId + '-casing', { 'line-color': '#0b0d12', 'line-width': 11 });
-    add(mainId, { 'line-color': '#fbbf24', 'line-width': 6.5 });
-    add(mainId + '-dash', { 'line-color': '#fff7d6', 'line-width': 1.4, 'line-dasharray': [2, 3] }, { 'line-cap': 'butt' });
+    add(mainId, { 'line-color': mainColor, 'line-width': 6.5 });
+    add(mainId + '-dash', { 'line-color': dashColor, 'line-width': 1.4, 'line-dasharray': [2, 3] }, { 'line-cap': 'butt' });
 }
 function removeRoute(map, mainId) {
     ROUTE_PARTS.forEach((s) => { try { if (map.getLayer(mainId + s)) map.removeLayer(mainId + s); } catch (e) {} });
 }
 
 // ---------- map area lookups (buildings, grass/parks, roads) ----------
-// Reads the map's own data so trees only go on real grass, never on buildings or roads.
 const inRing = (x, y, ring) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
 function sourceFeats(map, layers) {
     const src = vectorSource(map), out = [];
@@ -165,7 +182,6 @@ function sourceFeats(map, layers) {
     });
     return out;
 }
-// polygon index; clip (m) limits the grid to the area around origin so huge parks stay cheap
 function polyIndex(feats, origin, maxSpan, clip) {
     const CELL = 60, grid = new Map(), list = [], lim = clip || 1e9;
     feats.forEach((f) => {
@@ -309,7 +325,6 @@ function keepTrees(map, coords, pos) {
 }
 
 // ---------- 3D vehicles ----------
-// [forward, right, length, width, base, top, colour key] in real metres
 const KINDS = {
     pickup: { len: 5.9, h: 2.0, parts: [
         [1.85, -0.86, .82, .32, 0, .82, 'tire'], [1.85, 0.86, .82, .32, 0, .82, 'tire'],
@@ -335,37 +350,30 @@ const KINDS = {
         [-2.76, 0, .03, .05, .4, 2.5, 'seam'], [-2.77, -0.86, .05, .18, .9, 1.7, 'tail'], [-2.77, 0.86, .05, .18, .9, 1.7, 'tail'],
         [0.4, 0, .5, 1.2, 2.55, 2.63, 'accent']] },
     bus: { len: 8.6, wid: 2.55, h: 3.05, kmin: 2.2, parts: [
-        // 4 heavy bus tires + hubs
         [2.65, -1.04, .96, .38, 0, .96, 'tire'], [2.65, 1.04, .96, .38, 0, .96, 'tire'],
         [-2.55, -1.04, .96, .38, 0, .96, 'tire'], [-2.55, 1.04, .96, .38, 0, .96, 'tire'],
         [2.65, -1.24, .54, .05, .24, .72, 'hub'], [2.65, 1.24, .54, .05, .24, .72, 'hub'],
         [-2.55, -1.24, .54, .05, .24, .72, 'hub'], [-2.55, 1.24, .54, .05, .24, .72, 'hub'],
-        // lower skirt + black rub rails
         [-0.35, 0, 7.7, 2.34, .42, .96, 'trim'],
         [-0.35, 0, 7.76, 2.4, .96, 1.06, 'trim'],
         [-0.35, 0, 7.76, 2.4, 1.56, 1.66, 'trim'],
-        // main school bus yellow cabin & side windows
         [-0.35, 0, 7.72, 2.36, 1.06, 2.86, 'body'],
         [-0.45, 0, 6.2, 2.4, 1.72, 2.38, 'glass'],
-        // dark roof cap + amber roof beacons
         [-0.35, 0, 7.6, 2.26, 2.86, 3.0, 'trim'],
         [3.15, -0.65, .24, .24, 3.0, 3.12, 'lamp'],
         [3.15, 0.65, .24, .24, 3.0, 3.12, 'lamp'],
         [-3.65, -0.65, .24, .24, 3.0, 3.12, 'lamp'],
         [-3.65, 0.65, .24, .24, 3.0, 3.12, 'lamp'],
-        // front hood, windshield, grille, headlights & bumper
         [3.75, 0, 1.15, 2.12, .52, 1.48, 'body'],
         [3.35, 0, .55, 2.24, 1.68, 2.52, 'glass'],
         [4.34, 0, .06, 1.25, .66, 1.22, 'grille'],
         [4.35, -0.82, .07, .36, .92, 1.18, 'lamp'],
         [4.35, 0.82, .07, .36, .92, 1.18, 'lamp'],
         [4.38, 0, .28, 2.42, .38, .66, 'trim'],
-        // rear bumper & red tail lights
         [-4.24, 0, .26, 2.4, .38, .66, 'trim'],
         [-4.23, -0.92, .06, .26, .88, 1.45, 'tail'],
         [-4.23, 0.92, .06, .26, .88, 1.45, 'tail']] }
 };
-// MONSTER TRUCK: black lifted pickup, gold outline, big monster wheels with gold rims
 function monsterParts() {
     const P = [], LIFT = 0.2;
     const tire = (f, r) => {
@@ -460,10 +468,12 @@ let vid = 0;
 function vehicleMarker(map, opts) {
     opts = opts || {};
     const F = fleetOf(map);
-    const kind = KINDS[opts.kind] ? opts.kind : 'monster';
+    const kind = KINDS[opts.kind] ? opts.kind : (/kids/i.test(window.location.pathname || '') ? 'bus' : 'monster');
     const v = {
-        id: ++vid, kind: kind, scale: Number(opts.scale) || 1, pal: Object.assign({}, PALETTES[kind], opts.colors || {}, (opts.colors && opts.colors.accent && !opts.colors.rim) ? { rim: opts.colors.accent } : {}),
+        id: ++vid, kind: kind, scale: Number(opts.scale) || 1,
+        pal: Object.assign({}, PALETTES[kind], opts.colors || {}, (opts.colors && opts.colors.accent && !opts.colors.rim) ? { rim: opts.colors.accent } : {}),
         target: null, cur: null, brg: 0, fixedBrg: null, glide: !!opts.glide, tag: opts.tag || null, k: 2.6, moved: true,
+        routeCoords: null, snapRadius: 25,
         step(dt) {
             if (!this.target) return false;
             if (!this.cur) { this.cur = this.target.slice(); this.moved = true; }
@@ -489,7 +499,21 @@ function vehicleMarker(map, opts) {
                 this.tag.setLngLat(this.cur).setOffset([0, -(K.h * this.k * ppm * vf) - 6]);
             } catch (e) {}
         },
-        setLngLat(ll) { this.target = Array.isArray(ll) ? [Number(ll[0]), Number(ll[1])] : [Number(ll.lng), Number(ll.lat)]; return this; },
+        setRoute(coords, maxMeters) {
+            this.routeCoords = Array.isArray(coords) && coords.length > 1 ? coords : null;
+            if (isFinite(maxMeters)) this.snapRadius = Number(maxMeters);
+            if (this.target) this.setLngLat(this.target);
+            return this;
+        },
+        setLngLat(ll) {
+            let pt = Array.isArray(ll) ? [Number(ll[0]), Number(ll[1])] : [Number(ll.lng), Number(ll.lat)];
+            if (this.routeCoords) {
+                const hit = closestOnRoute(pt, this.routeCoords, this.routeCoords[0]);
+                if (hit && hit.dist <= this.snapRadius) pt = hit.pt;
+            }
+            this.target = pt;
+            return this;
+        },
         getLngLat() { const p = this.cur || this.target || [0, 0]; return { lng: p[0], lat: p[1], toArray: () => p.slice() }; },
         setRotation(deg) { if (isFinite(deg)) this.fixedBrg = Number(deg); return this; },
         setColors(c) { Object.assign(this.pal, c || {}); this.moved = true; return this; },

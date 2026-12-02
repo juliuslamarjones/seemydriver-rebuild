@@ -16,7 +16,7 @@
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
-<script src="/js/smd-city3d.js?v=93"></script>
+<script src="/js/smd-city3d.js?v=94"></script>
 <script src="/js/smd-bus.js?v=1"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -306,7 +306,6 @@ button,input,select{font:inherit}
     refs.push(cR, rR, jR, lR);
     cR.on('value', (s) => { center = s.val() || {}; $('centerLbl').textContent = center.name || 'Daycare dashboard'; $('sName').value = center.name || ''; $('sPh').value = center.phone || ''; }, (e) => toast(dbErr(e)));
     rR.on('value', (s) => { roster = s.val() || {}; $('nKids').textContent = Object.keys(roster).length; renderKids(); renderPick(); }, (e) => toast(dbErr(e)));
-    // jobs = the routes this daycare started; live = what each driver's phone is sending
     let jobs = {}, live = {};
     const merge = () => {
       routes = {};
@@ -375,9 +374,7 @@ button,input,select{font:inherit}
   const count = () => $('pickCount').textContent = picked.size + (picked.size === 1 ? ' kid picked' : ' kids picked');
   $('pickAll').onclick = () => { Object.keys(roster).forEach((id) => picked.add(id)); renderPick(); };
   $('pickNone').onclick = () => { picked.clear(); renderPick(); };
-  // picking a bus name pre-selects the kids who usually ride it
   $('rBus').addEventListener('change', () => { const b = $('rBus').value.trim().toLowerCase(); if (!b) return; Object.values(roster).forEach((k) => { if ((k.bus || '').toLowerCase() === b) picked.add(k.id); }); renderPick(); });
-  // address search
   let dest = null, gt = null;
   $('rDest').addEventListener('input', () => {
     dest = null; clearTimeout(gt); const q = $('rDest').value.trim();
@@ -398,8 +395,7 @@ button,input,select{font:inherit}
     if (!dest) return err('Pick the drop-off address from the list.');
     if (!picked.size) return err('Pick at least one child.');
     err(''); $('goBtn').disabled = true;
-    const sid = rid('smd_', 8), students = {};   // smd_ + 16 characters: the format your database rules expect
-    // parent phone numbers stay in your private kids list; the route only carries names and card IDs
+    const sid = rid('smd_', 8), students = {};
     picked.forEach((id) => { const k = roster[id]; if (k) students[id] = { id, name: k.name, nfcId: k.nfcId || '', status: 'waiting' }; });
     const route = { vertical: 'kids', ownerUid: uid, centerName: center.name || '', routeName: bus, driverName: drv, driverPhone: drvPh, destAddress: dest.name, destLat: dest.lat, destLng: dest.lng, students, createdAt: Date.now(), timestamp: Date.now() };
     try {
@@ -463,6 +459,31 @@ button,input,select{font:inherit}
 
   /* ---------- map ---------- */
   let map = null, drone = null, markers = {}, droneSid = null;
+  function routeCoordsFor(r) {
+    const raw = r && (r.routeCoords || r.coords || r.path || (r.geometry && r.geometry.coordinates));
+    if (Array.isArray(raw) && raw.length > 1) {
+      const pts = raw.map((p) => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : [Number(p.lng), Number(p.lat)])
+        .filter((p) => isFinite(p[0]) && isFinite(p[1]));
+      if (pts.length > 1) return pts;
+    }
+    return null;
+  }
+  function setDashboardRoute(coords) {
+    if (!map || !S3) return;
+    const srcId = 'smd-kids-dash-route', mainId = 'smd-kids-dash-line';
+    const data = coords && coords.length > 1
+      ? { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } }
+      : { type: 'FeatureCollection', features: [] };
+    try {
+      if (map.getSource(srcId)) {
+        map.getSource(srcId).setData(data);
+        S3.routeLayers(map, srcId, mainId, { color: 'blue' });
+      } else if (coords && coords.length > 1) {
+        map.addSource(srcId, { type: 'geojson', data: data });
+        S3.routeLayers(map, srcId, mainId, { color: 'blue' });
+      }
+    } catch (e) {}
+  }
   function initMap() {
     if (map || !window.mapboxgl) return;
     map = new mapboxgl.Map({ container: 'map', style: S3 ? S3.STYLE : 'https://tiles.openfreemap.org/styles/liberty', center: [-95.2622, 29.9988], zoom: 12, pitch: 45, maxPitch: 75 });
@@ -479,16 +500,25 @@ button,input,select{font:inherit}
   function renderMap() {
     if (!map || !S3) return;
     Object.keys(markers).forEach((sid) => { if (!routes[sid] || typeof routes[sid].lat !== 'number') { markers[sid].v.remove(); markers[sid].tag.remove(); delete markers[sid]; } });
+    let activeLine = null;
     Object.keys(routes).forEach((sid) => {
       const r = routes[sid]; if (typeof r.lat !== 'number') return;
+      const line = routeCoordsFor(r);
       if (!markers[sid]) {
         const el = document.createElement('div'); el.className = 'tagname'; el.textContent = r.routeName || 'Bus'; el.onclick = () => focusBus(sid);
         const tag = new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([r.lng, r.lat]).addTo(map);
-        const v = S3.vehicleMarker(map, { kind: S3.KINDS.bus ? 'bus' : 'van', glide: true, tag }).setLngLat([r.lng, r.lat]);
+        const v = S3.vehicleMarker(map, { kind: S3.KINDS.bus ? 'bus' : 'van', glide: true, tag });
+        if (line && v.setRoute) v.setRoute(line, 25);
+        v.setLngLat([r.lng, r.lat]);
         markers[sid] = { v, tag };
-      } else markers[sid].v.setLngLat([r.lng, r.lat]);
+      } else {
+        if (markers[sid].v.setRoute) markers[sid].v.setRoute(line, 25);
+        markers[sid].v.setLngLat([r.lng, r.lat]);
+      }
       if (window.SMDBus) window.SMDBus.setStopped(markers[sid].v, Number(r.stopArmUntil || 0) > Date.now());
+      if (line && (sid === sel || !activeLine)) activeLine = line;
     });
+    setDashboardRoute(activeLine);
     if (!fitted && Object.keys(markers).length) { fitted = true; fitAll(); }
   }
   function fitAll() {
@@ -500,7 +530,7 @@ button,input,select{font:inherit}
     map.fitBounds(b, { padding: 80, maxZoom: 16.5, pitch: 45, duration: 900 });
   }
   function focusBus(sid) {
-    sel = sid; renderBuses();
+    sel = sid; renderBuses(); renderMap();
     const r = routes[sid]; if (!r || typeof r.lat !== 'number') return toast('This bus doesn\'t have GPS yet');
     droneSid = sid; if (drone) drone.recenter(17.2);
   }
