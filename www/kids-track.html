@@ -24,7 +24,7 @@
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
-<script src="/js/smd-city3d.js?v=93"></script>
+<script src="/js/smd-city3d.js?v=94"></script>
 <script src="/js/smd-bus.js?v=1"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -191,7 +191,7 @@ h2{font-family:Fredoka,Nunito,sans-serif;margin:0;line-height:1.05}
   $('drvName').textContent = driverName; $('dav').textContent = (driverName || 'D').charAt(0).toUpperCase(); $('dest').textContent = 'Drop-off: ' + destAddr;
 
   /* ---------- map ---------- */
-  let map = null, bus = null, destMarker = null, drone = null, follow = true, last = null, routeFetch = 0;
+  let map = null, bus = null, destMarker = null, drone = null, follow = true, last = null, routeFetch = 0, routeCoords = null;
   if (window.mapboxgl) {
     map = new mapboxgl.Map({ container: 'map', style: S3 ? S3.STYLE : 'https://tiles.openfreemap.org/styles/liberty', center: [destLng, destLat], zoom: 15.5, pitch: 60, maxPitch: 75, antialias: true });
     if (S3) S3.dress(map);
@@ -217,12 +217,20 @@ h2{font-family:Fredoka,Nunito,sans-serif;margin:0;line-height:1.05}
     if (!map) return;
     if (!bus) {
       bus = S3 ? S3.vehicleMarker(map, { kind: S3.KINDS.bus ? 'bus' : 'van', glide: true }).setLngLat([lng, lat]) : new mapboxgl.Marker().setLngLat([lng, lat]).addTo(map);
-    } else bus.setLngLat([lng, lat]);
+      if (bus && typeof bus.setRoute === 'function' && routeCoords) bus.setRoute(routeCoords, 25);
+    } else {
+      if (typeof bus.setRoute === 'function' && routeCoords) bus.setRoute(routeCoords, 25);
+      bus.setLngLat([lng, lat]);
+    }
     if (Date.now() - routeFetch > 15000) {
       routeFetch = Date.now();
       fetch('https://api.mapbox.com/directions/v5/mapbox/driving/' + lng + ',' + lat + ';' + destLng + ',' + destLat + '?geometries=geojson&overview=full&access_token=' + TOKEN)
         .then((r) => r.json()).then((j) => {
           const g = j && j.routes && j.routes[0] && j.routes[0].geometry;
+          if (g && Array.isArray(g.coordinates) && g.coordinates.length > 1) {
+            routeCoords = g.coordinates;
+            if (bus && typeof bus.setRoute === 'function') bus.setRoute(routeCoords, 25);
+          }
           if (g && map.getSource('kid-route')) { map.getSource('kid-route').setData({ type: 'Feature', properties: {}, geometry: g }); try { if (S3) S3.plantTrees(map, g.coordinates, [lng, lat], 1600); } catch (e) {} }
           if (j && j.routes && j.routes[0]) { const mins = Math.max(1, Math.round(j.routes[0].duration / 60)); $('eta').textContent = mins + ' min'; $('dist').textContent = (j.routes[0].distance / 1609.34).toFixed(1) + ' mi'; }
         }).catch(() => {});

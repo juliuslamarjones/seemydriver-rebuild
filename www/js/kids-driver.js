@@ -36,6 +36,12 @@
     let chaseAfter = 0;
     let drone = null;
 
+    function applyRouteSnap() {
+        if (driverMarker && typeof driverMarker.setRoute === 'function' && Array.isArray(routeCoords) && routeCoords.length > 1) {
+            driverMarker.setRoute(routeCoords, 25);
+        }
+    }
+
     function formatClock(ts) {
         if (!ts) return '';
         return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -163,14 +169,12 @@
         }
     };
 
-    // STOP arm out on the parents' map (and here) for 20 seconds after a child taps off
     function setStopArm(until) {
         try { if (driverMarker && window.SMDBus) { window.SMDBus.setStopped(driverMarker, true); setTimeout(() => window.SMDBus.setStopped(driverMarker, false), until - Date.now()); } } catch (e) {}
         if (!window.db || !activeSessionId || typeof window.smdEnsureAuth !== 'function') return;
         window.smdEnsureAuth().then(() => window.db.ref(`companies/${activeCompUuid}/broadcasts/${activeSessionId}`).update({ stopArmUntil: until })).catch(() => {});
     }
 
-    // RUNNING LATE: one tap tells every parent on this route
     let runningLate = false;
     window.toggleRunningLate = function () {
         runningLate = !runningLate;
@@ -181,7 +185,6 @@
         window.smdEnsureAuth().then(() => window.db.ref(`companies/${activeCompUuid}/broadcasts/${activeSessionId}`).update({ runningLate: runningLate, lateAt: Date.now() })).catch(() => {});
     };
 
-    // map buttons on the new console
     window.kdZoom = function (d) {
         if (!driverMap) return;
         if (drone && drone.following) drone.zoomBy(d); else driverMap.easeTo({ zoom: driverMap.getZoom() + d, duration: 250 });
@@ -380,6 +383,7 @@
                 const coords = data.routes[0].geometry.coordinates;
                 if (S3 && !routeCoords) { try { S3.plantTrees(driverMap, coords, [originLng, originLat]); } catch (e) {} }
                 routeCoords = coords;
+                applyRouteSnap();
                 if (driverMap && driverMap.getSource('route-line')) {
                     driverMap.getSource('route-line').setData({
                         type: 'Feature',
@@ -475,8 +479,6 @@
         const centerName = params.get('center') || '';
         renderStudentRoster();
 
-        // Load the kids for this route: the live record if this phone already started it,
-        // otherwise the list the daycare picked on the dashboard. Then claim the live record for this phone.
         if (window.db && activeSessionId && activeCompUuid && typeof window.smdEnsureAuth === 'function') {
             window.smdEnsureAuth().then((user) => {
                 const liveRef = window.db.ref(`companies/${activeCompUuid}/broadcasts/${activeSessionId}`);
@@ -517,7 +519,9 @@
                 const lngLat = [lng, lat];
                 if (!driverMarker && driverMap) {
                     if (S3) {
-                        driverMarker = S3.vehicleMarker(driverMap, { kind: S3.KINDS.bus ? 'bus' : 'van', glide: true }).setLngLat(lngLat);
+                        driverMarker = S3.vehicleMarker(driverMap, { kind: S3.KINDS.bus ? 'bus' : 'van', glide: true });
+                        applyRouteSnap();
+                        driverMarker.setLngLat(lngLat);
                         chaseAfter = Date.now() + 1100;
                         driverMap.flyTo({ center: lngLat, zoom: 18.3, pitch: 60, duration: 1000 });
                     } else {
@@ -526,6 +530,7 @@
                         driverMap.flyTo({ center: lngLat, zoom: 16 });
                     }
                 } else if (driverMarker) {
+                    applyRouteSnap();
                     driverMarker.setLngLat(lngLat);
                 }
 
