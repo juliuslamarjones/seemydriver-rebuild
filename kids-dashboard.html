@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>SeeMyDriver Kids · Daycare Dashboard</title>
+<meta name="theme-color" content="#111111">
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script>
+  const firebaseConfig = { apiKey: "AIzaSyAfT3ZCE8DEmjsf4FLIqDgdYIQL1woIJOI", authDomain: "seemydriver-prod.firebaseapp.com", databaseURL: "https://seemydriver-prod-default-rtdb.firebaseio.com", projectId: "seemydriver-prod", storageBucket: "seemydriver-prod.firebasestorage.app", messagingSenderId: "16366013329", appId: "1:16366013329:web:7e993e6ee37f940a04a064" };
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  window.db = firebase.database();
+</script>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+<script src="/js/smd-city3d.js?v=93"></script>
+<script src="/js/smd-bus.js?v=1"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--y:#ffc61a;--k:#111;--ink:#1f2433;--mut:#6b6f80;--cream:#fffaf0;--line:#e9dfc2}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--cream);color:var(--ink);font:16px/1.5 Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;margin:0;line-height:1.05;color:var(--k)}
+button,input,select{font:inherit}
+.hidden{display:none!important}
+/* bar */
+.bar{flex:none;position:relative;z-index:40;display:flex;align-items:center;gap:11px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:var(--k);border-bottom:4px solid var(--y)}
+.bar::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:6px;background:repeating-linear-gradient(90deg,var(--y) 0 22px,var(--k) 22px 44px)}
+.logo{width:52px;height:52px;flex:none;filter:drop-shadow(0 0 12px rgba(255,198,26,.5))}
+.logo .pupils{animation:look 7s ease-in-out infinite}.logo .lid{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0);animation:blink 5s infinite}
+@keyframes look{0%,12%{transform:translate(0,0)}20%,34%{transform:translate(-3.5px,0)}44%,58%{transform:translate(3.5px,0)}66%,74%{transform:translate(1.5px,2.5px)}84%,100%{transform:translate(0,0)}}
+@keyframes blink{0%,88%{transform:scaleY(0)}90.5%{transform:scaleY(1)}93%{transform:scaleY(0)}95%{transform:scaleY(1)}97.5%,100%{transform:scaleY(0)}}
+.brand{line-height:1;min-width:0}
+.brand b{display:block;font:700 24px Fredoka,sans-serif;color:#fff;white-space:nowrap}
+.brand b span{color:var(--y)}
+.kids i{font-style:normal}.kids i:nth-child(1){color:#ff6b6b}.kids i:nth-child(2){color:#4dabff}.kids i:nth-child(3){color:#3ddc97}.kids i:nth-child(4){color:#b388ff}
+.brand small{display:block;margin-top:5px;color:#ffe9a6;font-weight:800;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:640px){.logo{width:58px;height:58px}.brand b{font-size:30px}}
+.bar-r{margin-left:auto;display:flex;gap:8px;align-items:center;flex:none}
+.out{min-height:42px;padding:0 13px;border-radius:13px;background:transparent;color:#ffe9a6;border:1.5px solid rgba(255,198,26,.5);font-weight:900;font-size:13.5px;cursor:pointer}
+/* tabs */
+.tabs{flex:none;display:flex;gap:8px;padding:20px 14px 12px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;min-height:50px;padding:0 16px;border-radius:16px;background:#fff;color:var(--k);border:2.5px solid var(--k);box-shadow:0 4px 0 var(--k);font-weight:900;font-size:15px;cursor:pointer;display:flex;align-items:center;gap:8px;touch-action:manipulation}
+.tab.on{background:var(--y)}
+.tab:active,.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--k)}
+.tab .n{min-width:24px;height:24px;padding:0 7px;border-radius:99px;background:var(--k);color:var(--y);font-size:13px;display:grid;place-items:center}
+.pane{flex:1;min-height:0;overflow-y:auto;padding:4px 14px 30px}
+.wrap{max-width:1180px;margin:0 auto}
+/* cards + buttons */
+.card{background:#fff;border:3px solid var(--k);border-radius:24px;box-shadow:0 6px 0 var(--k);padding:18px}
+.btn{min-height:48px;padding:0 16px;border-radius:15px;background:#fff;color:var(--k);border:2.5px solid var(--k);box-shadow:0 4px 0 var(--k);font-weight:900;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none;touch-action:manipulation;white-space:nowrap}
+.btn.y{background:var(--y)}.btn.g{background:#3ddc97}.btn.r{background:#ffd6d6;color:#9b1c1c}.btn.k{background:var(--k);color:var(--y)}
+.btn.sm{min-height:40px;padding:0 12px;font-size:13.5px;border-radius:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.f{display:grid;gap:6px;font-weight:900;font-size:14px;color:var(--k)}
+.f small{font-weight:700;color:var(--mut)}
+.in{width:100%;min-height:52px;padding:0 14px;border-radius:14px;font-weight:700;font-size:16px;color:var(--ink);background:var(--cream);border:2.5px solid #e2d6b3}
+.in:focus{outline:none;border-color:var(--k);background:#fff}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.row2{grid-template-columns:1fr}}
+.empty{text-align:center;padding:28px 18px;color:var(--mut);font-weight:800;background:var(--cream);border:2.5px dashed #e2d8bb;border-radius:20px}
+.empty b{display:block;color:var(--k);font:700 19px Fredoka,sans-serif;margin-bottom:6px}
+/* live */
+.live{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;height:100%}
+@media(max-width:899px){.live{grid-template-columns:1fr;height:auto}}
+.mapbox{position:relative;min-height:420px;border-radius:24px;overflow:hidden;border:3px solid var(--k);box-shadow:0 6px 0 var(--k);background:#cfe8ff}
+@media(max-width:899px){.mapbox{height:48dvh;min-height:330px;order:-1}}
+#map{position:absolute;inset:0}
+.mapbox .maplibregl-ctrl-top-right,#map>button{display:none!important}
+.mz{position:absolute;right:10px;top:10px;z-index:5;display:grid;gap:9px}
+.mz button{width:46px;height:46px;border-radius:15px;background:var(--y);color:var(--k);border:2px solid var(--k);box-shadow:0 3px 0 var(--k);font:900 25px/1 Fredoka,sans-serif;cursor:pointer}
+.mrow{position:absolute;left:10px;bottom:10px;z-index:5;display:flex;gap:7px;flex-wrap:wrap}
+.tagname{font:900 12px Nunito,sans-serif;background:var(--y);color:var(--k);border:2px solid var(--k);border-radius:9px;padding:3px 8px;white-space:nowrap;box-shadow:0 3px 0 var(--k);cursor:pointer}
+.buses{display:grid;gap:12px;align-content:start}
+.bus{background:#fff;border:3px solid var(--k);border-radius:22px;box-shadow:0 5px 0 var(--k);padding:14px;display:grid;gap:10px;cursor:pointer}
+.bus.sel{outline:4px solid var(--y);outline-offset:2px}
+.bus-h{display:flex;align-items:center;gap:10px}
+.bus-ic{width:46px;height:46px;flex:none;border-radius:15px;background:var(--y);border:2.5px solid var(--k);display:grid;place-items:center;font-size:24px}
+.bus-h b{display:block;font:700 19px Fredoka,sans-serif;color:var(--k)}
+.bus-h span{display:block;font-weight:800;font-size:13px;color:var(--mut)}
+.sig{margin-left:auto;flex:none;font-weight:900;font-size:12px;padding:5px 10px;border-radius:99px;border:2px solid var(--k)}
+.sig.live{background:#c9f7df}.sig.weak{background:#fff3c4}.sig.lost{background:#ffd6d6}.sig.wait{background:#eee}
+.meter{height:12px;border-radius:99px;background:#f1ead6;border:2px solid var(--k);overflow:hidden}
+.meter i{display:block;height:100%;background:#3ddc97}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-weight:800;font-size:12.5px;padding:4px 9px;border-radius:99px;background:var(--cream);border:2px solid var(--line)}
+.chip.on{background:#c9f7df;border-color:#3ddc97}.chip.off{background:#f1f1f1;color:#888}
+.taps{font-weight:700;font-size:13px;color:var(--mut);display:grid;gap:2px}
+.late{font-weight:900;font-size:13px;background:#ff9f43;border:2px solid var(--k);border-radius:12px;padding:6px 10px;justify-self:start}
+.bus-a{display:flex;flex-wrap:wrap;gap:7px}
+/* kids */
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.kc{background:#fff;border:2.5px solid var(--k);border-radius:20px;padding:13px;display:flex;gap:11px;align-items:center;box-shadow:0 4px 0 var(--k)}
+.kav{width:50px;height:50px;flex:none;border-radius:17px;border:2.5px solid var(--k);display:grid;place-items:center;font:700 22px Fredoka,sans-serif}
+.kc b{display:block;font-weight:900;font-size:16px;color:var(--k);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kc span{display:block;font-weight:700;font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kc .act{margin-left:auto;display:flex;gap:6px;flex:none}
+.iconb{width:40px;height:40px;border-radius:12px;background:#fff;border:2px solid var(--k);cursor:pointer;font-size:16px}
+.ktools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.ktools .in{max-width:340px}
+/* start route */
+.start{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:16px;align-items:start}
+@media(max-width:899px){.start{grid-template-columns:1fr}}
+.sec{display:grid;gap:12px}
+.sec+.sec{margin-top:20px}
+.sec h3{display:flex;align-items:center;gap:10px;font-size:19px}
+.sec h3 i{font-style:normal;width:30px;height:30px;border-radius:50%;background:var(--y);border:2.5px solid var(--k);display:grid;place-items:center;font-size:15px}
+.pick{display:grid;gap:8px;max-height:340px;overflow-y:auto;padding:2px}
+.pk{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:16px;border:2.5px solid var(--line);background:var(--cream);cursor:pointer;font-weight:900}
+.pk input{width:24px;height:24px;accent-color:#111;flex:none}
+.pk.on{border-color:var(--k);background:#fff3c4}
+.pk span{font-weight:700;color:var(--mut);font-size:13px;margin-left:auto;white-space:nowrap}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:6px;background:#fff;border:2.5px solid var(--k);border-radius:14px;overflow:hidden;box-shadow:0 6px 0 var(--k)}
+.sug div{padding:13px 14px;font-weight:700;font-size:15px;cursor:pointer;border-bottom:1.5px solid var(--line)}
+.sug div:hover{background:#fff3c4}
+.go{width:100%;min-height:62px;font-size:18px;border-radius:18px}
+.links{display:grid;gap:8px}
+.lk{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:var(--cream);border:2px solid var(--line);font-weight:900}
+.lk span{font-weight:700;color:var(--mut);font-size:13px}
+.lk .btn{margin-left:auto}
+/* sign in */
+.gate{flex:1;overflow-y:auto;display:grid;place-items:center;padding:30px 16px}
+.gate .card{width:100%;max-width:430px;display:grid;gap:14px}
+.gate h2{font-size:30px}
+.gate p{margin:0;color:var(--mut);font-weight:700}
+.err{color:#c62828;font-weight:900;font-size:14px;min-height:1.2em;margin:0}
+.toast{position:fixed;z-index:99;left:50%;top:94px;transform:translateX(-50%);background:var(--y);color:var(--k);font-weight:900;font-size:14.5px;padding:12px 16px;border-radius:16px;border:2.5px solid var(--k);box-shadow:0 5px 0 var(--k);display:none;max-width:92vw;text-align:center}
+@media(prefers-reduced-motion:reduce){.logo .pupils,.logo .lid{animation:none}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <svg class="logo" viewBox="0 0 64 64" aria-label="SeeMyDriver Kids"><defs><clipPath id="eL"><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5"/></clipPath><clipPath id="eR"><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5"/></clipPath></defs><rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/><g clip-path="url(#eL)"><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff"/><g class="pupils"><circle cx="22.5" cy="33" r="5.8" fill="#111"/><circle cx="24.6" cy="30.4" r="1.8" fill="#fff"/></g><rect class="lid" x="10" y="16" width="25" height="30" fill="#f5a300"/></g><g clip-path="url(#eR)"><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff"/><g class="pupils"><circle cx="41.5" cy="33" r="5.8" fill="#111"/><circle cx="43.6" cy="30.4" r="1.8" fill="#fff"/></g><rect class="lid" x="29" y="16" width="25" height="30" fill="#f5a300"/></g><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="none" stroke="#111" stroke-width="2.4"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="none" stroke="#111" stroke-width="2.4"/><path d="M24 52 q8 5 16 0" stroke="#111" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+  <div class="brand"><b>See<span>MyDriver</span><span class="kids"> <i>K</i><i>i</i><i>d</i><i>s</i></span></b><small id="centerLbl">Daycare dashboard</small></div>
+  <div class="bar-r"><button type="button" class="out hidden" id="outBtn">Sign out</button></div>
+</header>
+
+<!-- SIGN IN -->
+<div class="gate hidden" id="gate">
+  <div class="card">
+    <h2>Welcome to your daycare dashboard</h2>
+    <p>Sign in to manage your kids, start bus routes and watch every bus live.</p>
+    <label class="f">Email<input class="in" id="em" type="email" autocomplete="email" placeholder="director@yourdaycare.com"></label>
+    <label class="f">Password<input class="in" id="pw" type="password" autocomplete="current-password" placeholder="6+ characters"></label>
+    <p class="err" id="gErr"></p>
+    <button type="button" class="btn y" id="inBtn">Sign in</button>
+    <button type="button" class="btn" id="upBtn">Create a daycare account</button>
+    <button type="button" class="btn" id="gBtn">Continue with Google</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden" style="flex:1;min-height:0;display:flex;flex-direction:column">
+  <nav class="tabs" aria-label="Dashboard">
+    <button type="button" class="tab on" data-t="live">🚌 Live buses <span class="n" id="nLive">0</span></button>
+    <button type="button" class="tab" data-t="start">➕ Start a route</button>
+    <button type="button" class="tab" data-t="kids">🧒 Kids <span class="n" id="nKids">0</span></button>
+    <button type="button" class="tab" data-t="set">⚙️ My daycare</button>
+  </nav>
+
+  <!-- LIVE -->
+  <section class="pane" id="p-live">
+    <div class="wrap live">
+      <div class="buses" id="busList"><div class="empty"><b>No buses out right now</b>Start a route and the bus shows up here and on the map.</div></div>
+      <div class="mapbox">
+        <div id="map"></div>
+        <div class="mz"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button></div>
+        <div class="mrow"><button type="button" class="btn sm y" id="allBtn">⤢ See all buses</button><button type="button" class="btn sm" id="droneBtn">🚁 Drone</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- START A ROUTE -->
+  <section class="pane hidden" id="p-start">
+    <div class="wrap start">
+      <div class="card">
+        <div class="sec">
+          <h3><i>1</i> Bus and driver</h3>
+          <div class="row2">
+            <label class="f">Bus name<input class="in" id="rBus" placeholder="Bus 7"></label>
+            <label class="f">Driver name<input class="in" id="rDrv" placeholder="Ms. Denise"></label>
+          </div>
+          <label class="f">Driver's mobile <small>we text them the driver link</small><input class="in" id="rDrvPh" type="tel" inputmode="tel" placeholder="(832) 555-0100"></label>
+        </div>
+        <div class="sec">
+          <h3><i>2</i> Where is the bus going?</h3>
+          <label class="f" style="position:relative">Drop-off address <small>your daycare, a school, or the last stop</small>
+            <input class="in" id="rDest" autocomplete="off" placeholder="Start typing the address…">
+            <div class="sug hidden" id="sug"></div>
+          </label>
+        </div>
+        <div class="sec">
+          <h3><i>3</i> Who's riding?</h3>
+          <div class="ktools" style="margin:0"><button type="button" class="btn sm" id="pickAll">Select all</button><button type="button" class="btn sm" id="pickNone">Clear</button><span id="pickCount" style="font-weight:900;color:var(--mut)">0 kids picked</span></div>
+          <div class="pick" id="pick"></div>
+        </div>
+        <p class="err" id="rErr" style="margin-top:14px"></p>
+        <button type="button" class="btn y go" id="goBtn" style="margin-top:6px">🚌 Start the route</button>
+      </div>
+      <div class="card" id="afterCard">
+        <h3 style="font-size:22px">How it works</h3>
+        <ol style="margin:12px 0 0;padding-left:20px;font-weight:700;color:var(--mut);display:grid;gap:8px">
+          <li>Pick the bus, driver, drop-off and kids, then tap <b>Start the route</b>.</li>
+          <li>The driver gets a text with their link. They open it and keep it open on the drive.</li>
+          <li>Text each parent their own link right here. Parents only see their own child.</li>
+          <li>Kids tap their card on and off. You watch every bus on the Live tab.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- KIDS -->
+  <section class="pane hidden" id="p-kids">
+    <div class="wrap">
+      <div class="ktools">
+        <input class="in" id="kSearch" type="search" placeholder="Search kids or parents…">
+        <button type="button" class="btn y" id="addKid">+ Add a child</button>
+      </div>
+      <div class="kgrid" id="kidGrid"></div>
+      <div class="card hidden" id="kidForm" style="margin-top:16px;max-width:620px">
+        <h3 id="kfTitle" style="font-size:22px">Add a child</h3>
+        <div class="sec" style="margin-top:14px">
+          <div class="row2">
+            <label class="f">Child's name<input class="in" id="kName" placeholder="Maya L."></label>
+            <label class="f">Usual bus <small>optional</small><input class="in" id="kBus" placeholder="Bus 7"></label>
+          </div>
+          <div class="row2">
+            <label class="f">Parent's name<input class="in" id="kPar" placeholder="Tasha L."></label>
+            <label class="f">Parent's mobile<input class="in" id="kPh" type="tel" inputmode="tel" placeholder="(281) 555-0199"></label>
+          </div>
+          <label class="f">Tap card ID <small>printed on the card, or leave blank to make one</small><input class="in" id="kCard" placeholder="NFC-104"></label>
+          <p class="err" id="kErr"></p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn y" id="kSave">Save child</button><button type="button" class="btn" id="kCancel">Cancel</button><button type="button" class="btn r hidden" id="kDel">Remove</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="pane hidden" id="p-set">
+    <div class="wrap"><div class="card" style="max-width:620px;display:grid;gap:14px">
+      <h3 style="font-size:22px">My daycare</h3>
+      <label class="f">Daycare name <small>parents see this on their bus page</small><input class="in" id="sName" placeholder="Little Stars Daycare"></label>
+      <label class="f">Daycare phone <small>optional</small><input class="in" id="sPh" type="tel" inputmode="tel" placeholder="(281) 555-0100"></label>
+      <p class="err" id="sErr"></p>
+      <button type="button" class="btn y" id="sSave" style="justify-self:start">Save</button>
+    </div></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const TOKEN = 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
+  if (window.mapboxgl) mapboxgl.accessToken = TOKEN;
+  const S3 = window.SMD3D || null;
+  const auth = firebase.auth(), db = window.db;
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const toast = (t) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2800); };
+  const clock = (ts) => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '--';
+  const digits = (p) => String(p || '').replace(/[^\d+]/g, '');
+  const rid = (p, n) => p + Array.from(crypto.getRandomValues(new Uint8Array(n || 6)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const COLORS = [['#ffd3e0', '#7a2946'], ['#c7dcff', '#1d3f7a'], ['#c9f7df', '#0e5a37'], ['#e6dbff', '#4b2a8a'], ['#ffe2c7', '#7a3d0e'], ['#fff3c4', '#5a4600']];
+  const colorFor = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+  const dbErr = (e) => { const m = String(e && e.message || e); return /permission/i.test(m) ? 'Your database rules are blocking this. Send Claude your Firebase rules.' : m; };
+
+  let uid = null, center = {}, roster = {}, routes = {}, refs = [];
+
+  /* ---------- sign in ---------- */
+  const gErr = (m) => $('gErr').textContent = m || '';
+  $('inBtn').onclick = () => { gErr(''); auth.signInWithEmailAndPassword($('em').value.trim(), $('pw').value).catch((e) => gErr(e.message)); };
+  $('upBtn').onclick = () => { gErr(''); if ($('pw').value.length < 6) return gErr('Use a password with 6 or more characters.'); auth.createUserWithEmailAndPassword($('em').value.trim(), $('pw').value).catch((e) => gErr(e.message)); };
+  $('gBtn').onclick = () => { gErr(''); auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => { if (!/closed-by-user|cancelled/.test(e.code || '')) gErr(e.message); }); };
+  $('outBtn').onclick = () => auth.signOut();
+  auth.onAuthStateChanged((u) => {
+    refs.forEach((r) => r.off()); refs = [];
+    if (!u || u.isAnonymous) { uid = null; $('gate').classList.remove('hidden'); $('app').classList.add('hidden'); $('outBtn').classList.add('hidden'); return; }
+    uid = u.uid; $('gate').classList.add('hidden'); $('app').classList.remove('hidden'); $('outBtn').classList.remove('hidden');
+    try { localStorage.setItem('smd_user_email', (u.email || '').toLowerCase()); } catch (e) {}
+    startData(); initMap();
+  });
+
+  /* ---------- tabs ---------- */
+  document.querySelectorAll('.tab').forEach((t) => t.onclick = () => show(t.dataset.t));
+  function show(which) {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.t === which));
+    ['live', 'start', 'kids', 'set'].forEach((k) => $('p-' + k).classList.toggle('hidden', k !== which));
+    if (which === 'live' && map) setTimeout(() => map.resize(), 50);
+    if (which === 'start') renderPick();
+  }
+
+  /* ---------- data ---------- */
+  function startData() {
+    const base = 'companies/' + uid + '/kids';
+    const cR = db.ref(base + '/center'), rR = db.ref(base + '/roster');
+    const jR = db.ref('broadcasts').orderByChild('ownerUid').equalTo(uid), lR = db.ref('companies/' + uid + '/broadcasts');
+    refs.push(cR, rR, jR, lR);
+    cR.on('value', (s) => { center = s.val() || {}; $('centerLbl').textContent = center.name || 'Daycare dashboard'; $('sName').value = center.name || ''; $('sPh').value = center.phone || ''; }, (e) => toast(dbErr(e)));
+    rR.on('value', (s) => { roster = s.val() || {}; $('nKids').textContent = Object.keys(roster).length; renderKids(); renderPick(); }, (e) => toast(dbErr(e)));
+    // jobs = the routes this daycare started; live = what each driver's phone is sending
+    let jobs = {}, live = {};
+    const merge = () => {
+      routes = {};
+      Object.keys(jobs).forEach((k) => {
+        const j = jobs[k]; if (!j || j.vertical !== 'kids' || j.ended) return;
+        const r = Object.assign({}, j, live[k] || {}, { hasLive: !!live[k] });
+        if (r.routeStatus === 'completed') return;
+        routes[k] = r;
+      });
+      $('nLive').textContent = Object.keys(routes).length; renderBuses(); renderMap();
+    };
+    jR.on('value', (s) => { jobs = s.val() || {}; merge(); }, (e) => toast(dbErr(e)));
+    lR.on('value', (s) => { live = s.val() || {}; merge(); }, (e) => toast(dbErr(e)));
+  }
+
+  /* ---------- settings ---------- */
+  $('sSave').onclick = () => {
+    const name = $('sName').value.trim();
+    if (!name) return $('sErr').textContent = 'Add your daycare name.';
+    db.ref('companies/' + uid + '/kids/center').set({ name, phone: $('sPh').value.trim(), updatedAt: Date.now() }).then(() => { $('sErr').textContent = ''; toast('Saved'); }).catch((e) => $('sErr').textContent = dbErr(e));
+  };
+
+  /* ---------- kids roster ---------- */
+  let editing = null;
+  function renderKids() {
+    const qs = ($('kSearch').value || '').toLowerCase();
+    const list = Object.values(roster).filter((k) => !qs || (k.name + ' ' + (k.parentName || '') + ' ' + (k.bus || '')).toLowerCase().includes(qs)).sort((a, b) => a.name.localeCompare(b.name));
+    $('kidGrid').innerHTML = list.length ? list.map((k) => { const c = colorFor(k.name); return `
+      <div class="kc"><div class="kav" style="background:${c[0]};color:${c[1]}">${esc(k.name.charAt(0).toUpperCase())}</div>
+      <div style="min-width:0"><b>${esc(k.name)}</b><span>${esc(k.parentName || 'Parent')} · ${esc(k.parentPhone || 'no phone')}</span><span>${esc(k.bus || 'No bus set')} · ${esc(k.nfcId)}</span></div>
+      <div class="act"><button type="button" class="iconb" data-edit="${esc(k.id)}" aria-label="Edit ${esc(k.name)}">✏️</button></div></div>`; }).join('')
+      : `<div class="empty" style="grid-column:1/-1"><b>${qs ? 'No match' : 'No kids yet'}</b>${qs ? 'Try another name.' : 'Add each child once. They stay saved for every route.'}</div>`;
+    $('kidGrid').querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => openKid(b.dataset.edit));
+  }
+  $('kSearch').oninput = renderKids;
+  $('addKid').onclick = () => openKid(null);
+  function openKid(id) {
+    editing = id; const k = id ? roster[id] : {};
+    $('kfTitle').textContent = id ? 'Edit ' + k.name : 'Add a child';
+    $('kName').value = k.name || ''; $('kBus').value = k.bus || ''; $('kPar').value = k.parentName || ''; $('kPh').value = k.parentPhone || ''; $('kCard').value = k.nfcId || '';
+    $('kDel').classList.toggle('hidden', !id); $('kErr').textContent = '';
+    $('kidForm').classList.remove('hidden'); $('kidForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); $('kName').focus();
+  }
+  $('kCancel').onclick = () => $('kidForm').classList.add('hidden');
+  $('kSave').onclick = () => {
+    const name = $('kName').value.trim(); if (!name) return $('kErr').textContent = 'Add the child\'s name.';
+    const id = editing || rid('stu_');
+    const kid = { id, name, bus: $('kBus').value.trim(), parentName: $('kPar').value.trim(), parentPhone: $('kPh').value.trim(), nfcId: ($('kCard').value.trim() || ('NFC-' + Math.floor(100 + Math.random() * 900))).toUpperCase(), updatedAt: Date.now() };
+    db.ref('companies/' + uid + '/kids/roster/' + id).set(kid).then(() => { $('kidForm').classList.add('hidden'); toast(name + ' saved'); }).catch((e) => $('kErr').textContent = dbErr(e));
+  };
+  $('kDel').onclick = () => {
+    if (!editing) return; const k = roster[editing];
+    if (!confirm('Remove ' + k.name + ' from your kids list?')) return;
+    db.ref('companies/' + uid + '/kids/roster/' + editing).remove().then(() => { $('kidForm').classList.add('hidden'); toast(k.name + ' removed'); }).catch((e) => $('kErr').textContent = dbErr(e));
+  };
+
+  /* ---------- start a route ---------- */
+  const picked = new Set();
+  function renderPick() {
+    const list = Object.values(roster).sort((a, b) => a.name.localeCompare(b.name));
+    $('pick').innerHTML = list.length ? list.map((k) => `<label class="pk ${picked.has(k.id) ? 'on' : ''}"><input type="checkbox" data-id="${esc(k.id)}" ${picked.has(k.id) ? 'checked' : ''}>${esc(k.name)}<span>${esc(k.bus || '')}</span></label>`).join('')
+      : '<div class="empty"><b>No kids saved yet</b>Add them on the Kids tab first.</div>';
+    $('pick').querySelectorAll('input').forEach((c) => c.onchange = () => { c.checked ? picked.add(c.dataset.id) : picked.delete(c.dataset.id); c.parentElement.classList.toggle('on', c.checked); count(); });
+    count();
+  }
+  const count = () => $('pickCount').textContent = picked.size + (picked.size === 1 ? ' kid picked' : ' kids picked');
+  $('pickAll').onclick = () => { Object.keys(roster).forEach((id) => picked.add(id)); renderPick(); };
+  $('pickNone').onclick = () => { picked.clear(); renderPick(); };
+  // picking a bus name pre-selects the kids who usually ride it
+  $('rBus').addEventListener('change', () => { const b = $('rBus').value.trim().toLowerCase(); if (!b) return; Object.values(roster).forEach((k) => { if ((k.bus || '').toLowerCase() === b) picked.add(k.id); }); renderPick(); });
+  // address search
+  let dest = null, gt = null;
+  $('rDest').addEventListener('input', () => {
+    dest = null; clearTimeout(gt); const q = $('rDest').value.trim();
+    if (q.length < 3) return $('sug').classList.add('hidden');
+    gt = setTimeout(async () => {
+      let items = [];
+      try { const r = await fetch('https://api.mapbox.com/geocoding/v5/mapbox.places/' + encodeURIComponent(q) + '.json?autocomplete=true&limit=5&types=address,poi&access_token=' + TOKEN); const j = await r.json(); items = (j.features || []).map((f) => ({ name: f.place_name, lng: f.center[0], lat: f.center[1] })); } catch (e) {}
+      if (!items.length) { try { const r = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=5'); const j = await r.json(); items = (j.features || []).map((f) => { const p = f.properties || {}; return { name: [p.name, p.housenumber, p.street, p.city, p.state].filter(Boolean).join(', '), lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }; }); } catch (e) {} }
+      const box = $('sug'); box.innerHTML = '';
+      items.forEach((it) => { const d = document.createElement('div'); d.textContent = it.name; d.onpointerdown = (e) => { e.preventDefault(); dest = it; $('rDest').value = it.name; box.classList.add('hidden'); }; box.appendChild(d); });
+      box.classList.toggle('hidden', !items.length);
+    }, 260);
+  });
+  $('goBtn').onclick = async () => {
+    const err = (m) => $('rErr').textContent = m;
+    const bus = $('rBus').value.trim() || 'Bus', drv = $('rDrv').value.trim(), drvPh = digits($('rDrvPh').value);
+    if (!drv) return err('Add the driver\'s name.');
+    if (!dest) return err('Pick the drop-off address from the list.');
+    if (!picked.size) return err('Pick at least one child.');
+    err(''); $('goBtn').disabled = true;
+    const sid = rid('smd_', 8), students = {};   // smd_ + 16 characters: the format your database rules expect
+    // parent phone numbers stay in your private kids list; the route only carries names and card IDs
+    picked.forEach((id) => { const k = roster[id]; if (k) students[id] = { id, name: k.name, nfcId: k.nfcId || '', status: 'waiting' }; });
+    const route = { vertical: 'kids', ownerUid: uid, centerName: center.name || '', routeName: bus, driverName: drv, driverPhone: drvPh, destAddress: dest.name, destLat: dest.lat, destLng: dest.lng, students, createdAt: Date.now(), timestamp: Date.now() };
+    try {
+      await db.ref('broadcasts/' + sid).set(route);
+      showLinks(sid, route);
+      picked.clear(); renderPick();
+      if (drvPh) location.href = 'sms:' + drvPh + '?&body=' + encodeURIComponent(drv + ', your ' + bus + ' route is ready. Open this and keep it open on the drive: ' + driverLink(sid, route));
+    } catch (e) { err(dbErr(e)); }
+    $('goBtn').disabled = false;
+  };
+  const q = (o) => new URLSearchParams(o).toString();
+  const driverLink = (sid, r) => location.origin + '/kids-driver.html?' + q({ comp: uid, session: sid, driver: r.driverName, dest: r.destAddress, lat: r.destLat, lng: r.destLng, center: r.centerName || '' });
+  const parentLink = (sid, r, id) => location.origin + '/kids-track.html?' + q({ comp: uid, session: sid, student: id, driver: r.driverName, dest: r.destAddress, lat: r.destLat, lng: r.destLng });
+  const parentText = (sid, r, k) => 'sms:' + digits(k.parentPhone) + '?&body=' + encodeURIComponent((r.centerName ? r.centerName + ': ' : '') + k.name + '\'s bus is live! Watch the bus and get an alert when ' + k.name + ' taps off (no app needed): ' + parentLink(sid, r, k.id));
+  function showLinks(sid, r) {
+    const kids = Object.values(r.students || {}).map((k) => Object.assign({}, k, { parentPhone: (roster[k.id] || {}).parentPhone || '' }));
+    $('afterCard').innerHTML = `<h3 style="font-size:22px">✅ ${esc(r.routeName)} is ready</h3>
+      <p style="margin:8px 0 14px;font-weight:700;color:var(--mut)">Send the driver their link, then text each parent. Every parent only sees their own child.</p>
+      <div class="links"><div class="lk">🚌 Driver · ${esc(r.driverName)}<a class="btn sm y" href="${esc('sms:' + digits(r.driverPhone) + '?&body=' + encodeURIComponent('Your ' + r.routeName + ' route: ' + driverLink(sid, r)))}">Text driver</a></div>
+      ${kids.map((k) => `<div class="lk">${esc(k.name)} <span>${esc(k.parentPhone || 'no phone')}</span><a class="btn sm" href="${esc(parentText(sid, r, k))}">💬 Text parent</a></div>`).join('')}</div>
+      <button type="button" class="btn k" style="margin-top:14px;width:100%" id="toLive">Watch it on the Live tab →</button>`;
+    $('toLive').onclick = () => show('live');
+  }
+
+  /* ---------- live buses ---------- */
+  let sel = null;
+  function signal(r) {
+    const age = Date.now() - Number(r.timestamp || 0);
+    if (typeof r.lat !== 'number') return ['wait', 'Waiting for driver'];
+    if (age < 20000) return ['live', 'Live'];
+    if (age < 90000) return ['weak', 'Weak signal'];
+    return ['lost', 'No signal'];
+  }
+  function renderBuses() {
+    const ids = Object.keys(routes);
+    if (!ids.length) { $('busList').innerHTML = '<div class="empty"><b>No buses out right now</b>Start a route and the bus shows up here and on the map.</div>'; return; }
+    $('busList').innerHTML = ids.map((sid) => {
+      const r = routes[sid], kids = Object.values(r.students || {}), on = kids.filter((k) => k.status === 'onboard').length, off = kids.filter((k) => k.status === 'off').length;
+      const [cls, txt] = signal(r), log = r.auditLog ? Object.values(r.auditLog).sort((a, b) => b.timestamp - a.timestamp).slice(0, 3) : [];
+      const late = r.runningLate && Date.now() - Number(r.lateAt || 0) < 45 * 60000;
+      return `<article class="bus ${sel === sid ? 'sel' : ''}" data-sid="${esc(sid)}">
+        <div class="bus-h"><div class="bus-ic">🚌</div><div style="min-width:0"><b>${esc(r.routeName || 'Bus')}</b><span>${esc(r.driverName || 'Driver')} · ${Math.round(Number(r.speed) || 0)} mph</span></div><span class="sig ${cls}">${txt}</span></div>
+        ${late ? '<div class="late">⏰ Driver marked running late</div>' : ''}
+        <div><div style="display:flex;justify-content:space-between;font-weight:900;font-size:13.5px;margin-bottom:5px"><span>${on} on the bus</span><span>${off} of ${kids.length} home</span></div><div class="meter"><i style="width:${kids.length ? Math.round(off / kids.length * 100) : 0}%"></i></div></div>
+        <div class="chips">${kids.map((k) => `<span class="chip ${k.status === 'onboard' ? 'on' : k.status === 'off' ? 'off' : ''}">${k.status === 'onboard' ? '🚌' : k.status === 'off' ? '✓' : '⏳'} ${esc(k.name)}</span>`).join('')}</div>
+        ${log.length ? `<div class="taps">${log.map((l) => `<span>${clock(l.timestamp)} · ${esc(l.studentName)} ${l.action === 'SCANNED_ON' ? 'tapped on' : l.action === 'SCANNED_OFF' ? 'tapped off' : 'added'}</span>`).join('')}</div>` : ''}
+        <div class="bus-a"><a class="btn sm" target="_blank" rel="noopener" href="${esc(location.origin + '/kids-track.html?' + q({ comp: uid, session: sid }))}">👀 Bus view</a><a class="btn sm" href="${esc('sms:' + digits(r.driverPhone) + '?&body=' + encodeURIComponent('Your ' + (r.routeName || 'bus') + ' route: ' + driverLink(sid, r)))}">💬 Driver link</a><button type="button" class="btn sm r" data-end="${esc(sid)}">End route</button></div>
+      </article>`;
+    }).join('');
+    $('busList').querySelectorAll('.bus').forEach((el) => el.onclick = (e) => { if (e.target.closest('a,button')) return; focusBus(el.dataset.sid); });
+    $('busList').querySelectorAll('[data-end]').forEach((b) => b.onclick = () => {
+      const r = routes[b.dataset.end], left = Object.values(r.students || {}).filter((k) => k.status === 'onboard').length;
+      if (!confirm(left ? left + ' child(ren) still show ON the bus. End this route anyway?' : 'End this route?')) return;
+      const sid = b.dataset.end, now = Date.now(), up = {};
+      up['broadcasts/' + sid + '/ended'] = true; up['broadcasts/' + sid + '/timestamp'] = now;
+      if (r.hasLive) { up['companies/' + uid + '/broadcasts/' + sid + '/routeStatus'] = 'completed'; up['companies/' + uid + '/broadcasts/' + sid + '/completedAt'] = now; }
+      db.ref().update(up).then(() => toast('Route ended')).catch((e) => toast(dbErr(e)));
+    });
+  }
+  setInterval(() => { if (Object.keys(routes).length) renderBuses(); }, 10000);
+
+  /* ---------- map ---------- */
+  let map = null, drone = null, markers = {}, droneSid = null;
+  function initMap() {
+    if (map || !window.mapboxgl) return;
+    map = new mapboxgl.Map({ container: 'map', style: S3 ? S3.STYLE : 'https://tiles.openfreemap.org/styles/liberty', center: [-95.2622, 29.9988], zoom: 12, pitch: 45, maxPitch: 75 });
+    if (S3) S3.dress(map);
+    map.on('load', renderMap);
+    if (S3) {
+      drone = S3.drone(map, { zoom: 17.2, pitch: 60 });
+      const loop = () => { requestAnimationFrame(loop); const m = droneSid && markers[droneSid]; if (!m) { drone.release(); return; } const p = m.v.getLngLat(); drone.track({ lng: p.lng, lat: p.lat, bearing: m.v.brg || 0 }); };
+      requestAnimationFrame(loop);
+    }
+    new ResizeObserver(() => map.resize()).observe($('map'));
+  }
+  let fitted = false;
+  function renderMap() {
+    if (!map || !S3) return;
+    Object.keys(markers).forEach((sid) => { if (!routes[sid] || typeof routes[sid].lat !== 'number') { markers[sid].v.remove(); markers[sid].tag.remove(); delete markers[sid]; } });
+    Object.keys(routes).forEach((sid) => {
+      const r = routes[sid]; if (typeof r.lat !== 'number') return;
+      if (!markers[sid]) {
+        const el = document.createElement('div'); el.className = 'tagname'; el.textContent = r.routeName || 'Bus'; el.onclick = () => focusBus(sid);
+        const tag = new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([r.lng, r.lat]).addTo(map);
+        const v = S3.vehicleMarker(map, { kind: S3.KINDS.bus ? 'bus' : 'van', glide: true, tag }).setLngLat([r.lng, r.lat]);
+        markers[sid] = { v, tag };
+      } else markers[sid].v.setLngLat([r.lng, r.lat]);
+      if (window.SMDBus) window.SMDBus.setStopped(markers[sid].v, Number(r.stopArmUntil || 0) > Date.now());
+    });
+    if (!fitted && Object.keys(markers).length) { fitted = true; fitAll(); }
+  }
+  function fitAll() {
+    droneSid = null; if (drone) drone.release();
+    const pts = Object.values(routes).filter((r) => typeof r.lat === 'number');
+    if (!pts.length) return toast('No bus has GPS yet');
+    if (pts.length === 1) return map.easeTo({ center: [pts[0].lng, pts[0].lat], zoom: 16.5, pitch: 55, duration: 900 });
+    const b = new mapboxgl.LngLatBounds(); pts.forEach((r) => b.extend([r.lng, r.lat]));
+    map.fitBounds(b, { padding: 80, maxZoom: 16.5, pitch: 45, duration: 900 });
+  }
+  function focusBus(sid) {
+    sel = sid; renderBuses();
+    const r = routes[sid]; if (!r || typeof r.lat !== 'number') return toast('This bus doesn\'t have GPS yet');
+    droneSid = sid; if (drone) drone.recenter(17.2);
+  }
+  $('allBtn').onclick = fitAll;
+  $('droneBtn').onclick = () => { const sid = sel && markers[sel] ? sel : Object.keys(markers)[0]; if (!sid) return toast('No bus has GPS yet'); focusBus(sid); setTimeout(() => drone && drone.tour(), 150); };
+  const zoomBy = (d) => { if (!map) return; if (drone && drone.following) drone.zoomBy(d); else map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); };
+  $('zin').onclick = () => zoomBy(1); $('zout').onclick = () => zoomBy(-1);
+})();
+</script>
+</body>
+</html>

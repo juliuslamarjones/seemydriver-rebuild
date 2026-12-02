@@ -144,6 +144,23 @@
     }
   }
 </style>
+<style id="smd-kids-gate-css">
+  .smd-kids-gate{position:relative;z-index:30;display:flex;align-items:center;gap:12px;width:100%;padding:12px max(4vw,14px);text-decoration:none;color:#111;
+    background:#ffc61a;border-bottom:4px solid #111;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .smd-kids-gate::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:repeating-linear-gradient(90deg,#111 0 18px,#ffc61a 18px 36px)}
+  .smd-kids-gate .kg-new{flex:none;background:#111;color:#ffc61a;font-weight:900;font-size:12px;padding:5px 9px;border-radius:99px;letter-spacing:.06em}
+  .smd-kids-gate .kg-bus{flex:none;font-size:28px;animation:kgDrive 2.4s ease-in-out infinite}
+  @keyframes kgDrive{0%,100%{transform:translateX(0)}50%{transform:translateX(6px)}}
+  .smd-kids-gate .kg-txt{flex:1;min-width:0;line-height:1.25}
+  .smd-kids-gate .kg-txt b{font-weight:900;font-size:16px}
+  .smd-kids-gate .kg-txt i{font-style:normal}
+  .smd-kids-gate .kg-txt i:nth-of-type(1){color:#d93a3a}.smd-kids-gate .kg-txt i:nth-of-type(2){color:#1e6fd9}.smd-kids-gate .kg-txt i:nth-of-type(3){color:#0f9a5c}.smd-kids-gate .kg-txt i:nth-of-type(4){color:#7a4fd9}
+  .smd-kids-gate .kg-txt span{font-weight:700;font-size:14px;color:#3b3000}
+  .smd-kids-gate .kg-go{flex:none;background:#111;color:#ffc61a;font-weight:900;font-size:14px;padding:10px 14px;border-radius:14px;white-space:nowrap}
+  .smd-kids-gate:hover .kg-go{background:#000}
+  @media(max-width:600px){.smd-kids-gate .kg-txt span{display:none}.smd-kids-gate .kg-txt b{font-size:14.5px}.smd-kids-gate .kg-bus{font-size:24px}}
+  @media(prefers-reduced-motion:reduce){.smd-kids-gate .kg-bus{animation:none}}
+</style>
 <style id="smd-landing-v2">
   .smd-hero { height: 86svh; min-height: 600px; max-height: 920px;
       background:
@@ -368,6 +385,13 @@
         <!-- LANDING VIEW (v2: full-screen 3D city hero, matches the app) -->
         <div id="landing-view" class="app-view w-full flex flex-col items-center hidden" style="display: none;">
 
+            <!-- NEW: SeeMyDriver Kids gate -->
+            <a href="kids.html" class="smd-kids-gate" aria-label="New: SeeMyDriver Kids, live bus tracking for daycares">
+                <span class="kg-new">NEW</span>
+                <span class="kg-bus" aria-hidden="true">🚌</span>
+                <span class="kg-txt"><b>SeeMyDriver <i>K</i><i>i</i><i>d</i><i>s</i> is here!</b> <span>Daycare parents watch the bus and see their kid step off.</span></span>
+                <span class="kg-go">See it →</span>
+            </a>
             <!-- HERO: the real 3D map with the monster truck driving, full width -->
             <section class="smd-hero relative w-full overflow-hidden">
                 <div id="landing-preview-map" class="absolute inset-0 z-0"></div>

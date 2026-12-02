@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SeeMyDriver Kids · Driver</title>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+
+    <!-- Embedded SafeStorage & Firebase Init -->
+    <script>
+        window.SafeStorage = {
+            getItem(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+            setItem(key, val) { try { localStorage.setItem(key, val); } catch (e) {} },
+            removeItem(key) { try { localStorage.removeItem(key); } catch (e) {} },
+            clear() { try { localStorage.clear(); } catch (e) {} }
+        };
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAfT3ZCE8DEmjsf4FLIqDgdYIQL1woIJOI",
+            authDomain: "seemydriver-prod.firebaseapp.com",
+            databaseURL: "https://seemydriver-prod-default-rtdb.firebaseio.com",
+            projectId: "seemydriver-prod",
+            storageBucket: "seemydriver-prod.firebasestorage.app",
+            messagingSenderId: "16366013329",
+            appId: "1:16366013329:web:7e993e6ee37f940a04a064"
+        };
+        if (!firebase.apps.length) { firebase.initializeApp(firebaseConfig); }
+        const db = firebase.database();
+        window.db = db;
+
+        window.smdEnsureAuth = function () {
+            const a = firebase.auth();
+            if (a.currentUser) return Promise.resolve(a.currentUser);
+            if (window.__smdAuthPromise) return window.__smdAuthPromise;
+            window.__smdAuthPromise = new Promise((res, rej) => {
+                const un = a.onAuthStateChanged((u) => {
+                    un();
+                    if (u) res(u);
+                    else a.signInAnonymously().then((c) => res(c.user)).catch(rej);
+                });
+            }).catch((e) => { window.__smdAuthPromise = null; throw e; });
+            return window.__smdAuthPromise;
+        };
+        try { window.smdEnsureAuth().catch(() => {}); } catch (e) {}
+    </script>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- MapLibre GL JS + 3D Engine -->
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+    <script src="/js/smd-city3d.js?v=93"></script>
+    <script src="/js/smd-bus.js?v=1"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        .mapboxgl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; padding: 14px !important; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f1117; }
+        ::-webkit-scrollbar-thumb { background: #262626; border-radius: 3px; }
+    </style>
+
+    <style id="kids-driver-v2">
+      :root{--y:#ffc61a;--k:#111;--ink:#1f2433;--mut:#6b6f80;--cream:#fffaf0}
+      *{box-sizing:border-box;min-width:0}
+      body{margin:0;background:var(--cream)!important;color:var(--ink)!important;font-family:Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+      h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;margin:0;line-height:1.05}
+      .hidden{display:none!important}
+      .kd-bar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:var(--k);border-bottom:4px solid var(--y)}
+      .kd-bar::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:6px;background:repeating-linear-gradient(90deg,var(--y) 0 22px,var(--k) 22px 44px)}
+      .kd-logo{width:48px;height:48px;flex:none;filter:drop-shadow(0 0 10px rgba(255,198,26,.5))}
+      .kd-logo .pupils{animation:look 7s ease-in-out infinite}.kd-logo .lid{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0);animation:blink 5s infinite}
+      @keyframes look{0%,12%{transform:translate(0,0)}20%,34%{transform:translate(-3.5px,0)}44%,58%{transform:translate(3.5px,0)}66%,74%{transform:translate(1.5px,2.5px)}84%,100%{transform:translate(0,0)}}
+      @keyframes blink{0%,88%{transform:scaleY(0)}90.5%{transform:scaleY(1)}93%{transform:scaleY(0)}95%{transform:scaleY(1)}97.5%,100%{transform:scaleY(0)}}
+      .kd-brand{line-height:1;min-width:0}
+      .kd-brand b{display:block;font:700 22px Fredoka,sans-serif;color:#fff;white-space:nowrap}
+      .kd-brand b span{color:var(--y)}
+      .kd-kids i{font-style:normal}.kd-kids i:nth-child(1){color:#ff6b6b}.kd-kids i:nth-child(2){color:#4dabff}.kd-kids i:nth-child(3){color:#3ddc97}.kd-kids i:nth-child(4){color:#b388ff}
+      #driver-company-tag{display:block;margin-top:4px;color:#ffe9a6;font-weight:800;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:Nunito,sans-serif!important}
+      .kd-live{margin-left:auto;display:flex;align-items:center;gap:7px;font-weight:900;font-size:12px;color:#3ddc97;background:rgba(61,220,151,.12);border:1.5px solid rgba(61,220,151,.5);padding:6px 11px;border-radius:99px;white-space:nowrap}
+      .kd-live i{width:8px;height:8px;border-radius:50%;background:#3ddc97;animation:pulse 1.4s infinite}
+      @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(61,220,151,.7)}70%{box-shadow:0 0 0 9px rgba(61,220,151,0)}100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}}
+      .kd-main{max-width:980px;margin:0 auto;padding:22px 14px 40px;display:grid;gap:16px}
+      .kd-card{background:#fff;border:3px solid var(--k);border-radius:24px;box-shadow:0 6px 0 var(--k);padding:16px}
+      .kd-info{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-weight:800;font-size:14px;color:var(--mut)}
+      .kd-info b{color:var(--k)}
+      #driver-map-speed{margin-left:auto;font:700 20px Fredoka,sans-serif;color:#e08a00;font-family:Fredoka,sans-serif!important}
+      #route-phase-pill{font-weight:900;font-size:12px;padding:5px 10px;border-radius:99px;background:var(--y);color:var(--k);border:2px solid var(--k)}
+      .kd-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+      .kd-head h2{font-size:24px;font-weight:700;color:var(--k);display:flex;align-items:center;gap:10px}
+      .kd-count{font:900 13px Nunito,sans-serif;padding:5px 11px;border-radius:99px;background:#f1ead6;color:var(--k);border:2px solid var(--k)}
+      .kd-count.on{background:#3ddc97}
+      .kd-tools{display:flex;gap:8px}
+      .kd-btn{min-height:46px;padding:0 14px;border-radius:15px;font:900 14px Nunito,sans-serif;cursor:pointer;touch-action:manipulation;border:2.5px solid var(--k);box-shadow:0 4px 0 var(--k);background:#fff;color:var(--k);display:inline-flex;align-items:center;gap:6px}
+      .kd-btn.y{background:var(--y)}
+      .kd-btn:active,.kd-tap:active,.kd-sms:active,.kd-end:active{transform:translateY(3px);box-shadow:0 1px 0 var(--k)}
+      .kd-hint{margin:-4px 0 12px;font-weight:700;font-size:13.5px;color:var(--mut)}
+      .kd-banner{font-weight:900;font-size:14px;padding:12px 14px;border-radius:16px;border:2.5px solid var(--k);margin-bottom:12px}
+      .kd-amber{background:#fff3c4}.kd-emerald{background:#c9f7df}.kd-rose{background:#ffd6d6}
+      #student-roster-list{display:grid;gap:10px}
+      .kd-row{display:flex;align-items:center;gap:11px;background:var(--cream);border:2.5px solid #e9dfc2;border-radius:18px;padding:10px 10px 10px 12px}
+      .kd-row.kd-on{background:#eafff3;border-color:#3ddc97}
+      .kd-row.kd-off{opacity:.75}
+      .kd-av{width:46px;height:46px;flex:none;border-radius:16px;background:#ffd3e0;border:2.5px solid var(--k);display:grid;place-items:center;font:700 21px Fredoka,sans-serif;color:#7a2946}
+      .kd-on .kd-av{background:#c9f7df;color:#0e5a37}
+      .kd-who{flex:1;min-width:0}
+      .kd-who b{display:block;font-weight:900;font-size:16px;color:var(--k);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .kd-who span{display:block;font-weight:800;font-size:13px;color:var(--mut)}
+      .kd-on .kd-who span{color:#0e8a55}
+      .kd-who i{display:inline-block;margin-top:3px;font-style:normal;font-weight:800;font-size:11px;color:#8a8fa0;background:#fff;border:1.5px solid #e2d8bb;border-radius:7px;padding:1px 6px}
+      .kd-sms{width:46px;height:46px;flex:none;border-radius:14px;background:#fff;border:2.5px solid var(--k);box-shadow:0 3px 0 var(--k);font-size:19px;cursor:pointer}
+      .kd-tap{min-width:86px;height:50px;flex:none;border-radius:15px;font:900 15px Nunito,sans-serif;cursor:pointer;border:2.5px solid var(--k);box-shadow:0 4px 0 var(--k);background:var(--y);color:var(--k)}
+      .kd-on .kd-tap{background:#3ddc97}
+      .kd-tap:disabled{background:#eee;color:#888;box-shadow:none;cursor:default}
+      .kd-empty{text-align:center;padding:22px;color:var(--mut);font-weight:800;font-size:14px;background:var(--cream);border:2.5px dashed #e2d8bb;border-radius:18px}
+      .kd-empty b{display:block;color:var(--k);font-size:16px;margin-bottom:4px}
+      .kd-endrow{margin-top:14px;display:grid;gap:10px}
+      .kd-end{width:100%;min-height:58px;border-radius:18px;font:900 16px Nunito,sans-serif;cursor:pointer;border:2.5px solid var(--k);box-shadow:0 4px 0 var(--k);background:#f1ead6;color:#6b6f80;display:flex;align-items:center;justify-content:center;gap:8px}
+      .kd-end.locked{background:#ffd6d6;color:#9b1c1c}
+      .kd-end.ready{background:#3ddc97;color:var(--k)}
+      .kd-end.done{background:#c9f7df;color:#0e5a37;box-shadow:none}
+      #btn-late.on{background:#ff9f43}
+      .kd-map{position:relative;height:56dvh;min-height:360px;border-radius:24px;overflow:hidden;border:3px solid var(--k);box-shadow:0 6px 0 var(--k);background:#cfe8ff}
+      #driver-map-container{width:100%;height:100%}
+      .kd-map .maplibregl-ctrl-top-right,#driver-map-container>button{display:none!important}
+      #gps-badge{position:absolute;top:10px;left:10px;z-index:20;background:rgba(17,17,17,.85);color:var(--y);font:800 12px Nunito,sans-serif!important;padding:6px 10px;border-radius:11px;max-width:calc(100% - 80px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #driver-3d-btn{position:absolute;top:46px;left:10px;z-index:20}
+      .kd-mbtn{min-height:40px;padding:0 12px;border-radius:13px;background:#fff;color:var(--k);border:2px solid var(--k);box-shadow:0 3px 0 var(--k);font:900 13px Nunito,sans-serif;cursor:pointer;touch-action:manipulation}
+      .kd-mbtn.y{background:var(--y)}
+      .kd-zoom{position:absolute;right:10px;top:10px;z-index:20;display:grid;gap:9px}
+      .kd-zoom button{width:46px;height:46px;border-radius:15px;background:var(--y);color:var(--k);border:2px solid var(--k);box-shadow:0 3px 0 var(--k);font:900 25px/1 Fredoka,sans-serif;cursor:pointer}
+      .kd-mrow{position:absolute;left:10px;right:66px;bottom:10px;z-index:20;display:flex;flex-wrap:wrap;gap:7px}
+      #smd-keep-open-banner{background:#fff3c4!important;border:2.5px solid var(--k)!important;color:var(--k)!important;border-radius:18px!important;font-weight:900!important}
+      .kd-modal{position:fixed;inset:0;z-index:50;background:rgba(17,17,17,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+      .kd-modal .kd-card{width:100%;max-width:440px}
+      .kd-f{display:grid;gap:6px;font-weight:900;font-size:14px;color:var(--k)}
+      .kd-in{width:100%;min-height:52px;padding:0 14px;border-radius:14px;font:700 16px Nunito,sans-serif;color:var(--ink);background:var(--cream);border:2.5px solid #e2d6b3}
+      .kd-in:focus{outline:none;border-color:var(--k);background:#fff}
+      @media(prefers-reduced-motion:reduce){.kd-logo .pupils,.kd-logo .lid,.kd-live i{animation:none}}
+    </style>
+</head>
+<body>
+    <header class="kd-bar">
+        <svg class="kd-logo" viewBox="0 0 64 64" aria-label="SeeMyDriver Kids"><defs><clipPath id="eL"><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5"/></clipPath><clipPath id="eR"><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5"/></clipPath></defs><rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/><g clip-path="url(#eL)"><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff"/><g class="pupils"><circle cx="22.5" cy="33" r="5.8" fill="#111"/><circle cx="24.6" cy="30.4" r="1.8" fill="#fff"/></g><rect class="lid" x="10" y="16" width="25" height="30" fill="#f5a300"/></g><g clip-path="url(#eR)"><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff"/><g class="pupils"><circle cx="41.5" cy="33" r="5.8" fill="#111"/><circle cx="43.6" cy="30.4" r="1.8" fill="#fff"/></g><rect class="lid" x="29" y="16" width="25" height="30" fill="#f5a300"/></g><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="none" stroke="#111" stroke-width="2.4"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="none" stroke="#111" stroke-width="2.4"/><path d="M24 52 q8 5 16 0" stroke="#111" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+        <div class="kd-brand"><b>See<span>MyDriver</span><span class="kd-kids"> <i>K</i><i>i</i><i>d</i><i>s</i></span></b><span id="driver-company-tag">Getting your route ready…</span></div>
+        <div class="kd-live" id="broadcast-status-badge"><i></i> LIVE</div>
+    </header>
+
+    <main class="kd-main">
+        <div class="kd-card kd-info">
+            <span>Driver <b id="lbl-driver-name">--</b></span>
+            <span>Drop-off <b id="lbl-dest-address">--</b></span>
+            <span id="route-phase-pill">On route</span>
+            <span id="driver-map-speed">0 mph</span>
+        </div>
+
+        <section class="kd-card">
+            <div class="kd-head">
+                <h2>Kids on this bus <span id="onboard-counter" class="kd-count">0 on board</span></h2>
+                <div class="kd-tools">
+                    <button type="button" id="btn-nfc-scan" class="kd-btn y" onclick="window.enableWebNFC()">📡 <span id="nfc-btn-label">Turn on card reader</span></button>
+                    <button type="button" class="kd-btn" onclick="window.openAddStudentModal()">+ Add child</button>
+                </div>
+            </div>
+            <p class="kd-hint">Kids hold their card to the back of this phone, or tap their name's button.</p>
+            <div id="scan-banner" class="hidden"></div>
+            <div id="student-roster-list"></div>
+            <div class="kd-endrow">
+                <button type="button" id="btn-late" class="kd-btn" style="justify-content:center;min-height:52px" onclick="window.toggleRunningLate()">⏰ Running late</button>
+                <button type="button" id="btn-end-route" class="kd-end" onclick="window.attemptCloseKidsRoute()"><span id="btn-end-route-label">End route (nobody tapped yet)</span></button>
+            </div>
+        </section>
+
+        <div class="kd-map">
+            <div id="driver-map-container"></div>
+            <div id="gps-badge">GPS: searching…</div>
+            <button type="button" id="driver-3d-btn" class="kd-mbtn" onclick="window.toggleDriver3D()">🌐 3D: ON</button>
+            <div class="kd-zoom"><button type="button" onclick="window.kdZoom(1)" aria-label="Zoom in">+</button><button type="button" onclick="window.kdZoom(-1)" aria-label="Zoom out">−</button></div>
+            <div class="kd-mrow">
+                <button type="button" class="kd-mbtn" onclick="window.kdDrone()">🚁 Drone</button>
+                <button type="button" class="kd-mbtn" onclick="window.recenterDriverMap()">◎ Center</button>
+                <button type="button" class="kd-mbtn" onclick="window.fitDriverMap()">⤢ Fit</button>
+                <button type="button" class="kd-mbtn y" onclick="window.openDriverDirections()">🧭 Directions</button>
+            </div>
+        </div>
+
+        <div style="display:grid;gap:12px">
+            <div id="smd-keep-open-banner" style="padding:12px 14px;display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.35"><span style="font-size:20px">🚌</span><span>Keep this screen open on the route so parents see the bus live.</span></div>
+            <button type="button" class="kd-btn" style="justify-content:center;min-height:52px" onclick="window.copyGeneralParentLink()">📋 Copy the bus link (no child names)</button>
+        </div>
+    </main>
+
+    <div id="add-student-modal" class="kd-modal hidden">
+        <div class="kd-card">
+            <div class="kd-head"><h2>Add a child</h2><button type="button" class="kd-btn" onclick="window.closeAddStudentModal()" aria-label="Close">✕</button></div>
+            <form onsubmit="window.saveNewStudent(event)" style="display:grid;gap:12px">
+                <label class="kd-f">Child's name<input type="text" id="new-stu-name" class="kd-in" required placeholder="Maya L."></label>
+                <label class="kd-f">Tap card ID<input type="text" id="new-stu-nfc" class="kd-in" placeholder="Leave blank to make one"></label>
+                <label class="kd-f">Parent's mobile<input type="tel" id="new-stu-phone" class="kd-in" inputmode="tel" placeholder="(281) 555-0199"></label>
+                <button type="submit" class="kd-btn y" style="justify-content:center;min-height:54px">Add to this bus</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- External Kids Driver Engine -->
+    <script src="/js/kids-driver.js?v=2"></script>
+
+    <!-- Screen Wake Lock & Return Reminder -->
+    <script id="smd-keep-screen-open">
+    (function () {
+      var MSG = 'Keep this screen open on the route so parents see the bus live.';
+      var isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (isNative) { var b0 = document.getElementById('smd-keep-open-banner'); if (b0) b0.style.display = 'none'; return; }
+      function isLive() { try { return !!new URLSearchParams(window.location.search).get('session'); } catch (e) { return false; } }
+
+      var lock = null;
+      function grab() {
+        if (lock || !('wakeLock' in navigator) || document.visibilityState !== 'visible' || !isLive()) return;
+        navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }).catch(function () {});
+      }
+      function drop() { if (lock) { try { lock.release(); } catch (e) {} lock = null; } }
+      setInterval(function () { if (isLive()) grab(); else drop(); }, 3000);
+
+      function show(title) {
+        var old = document.getElementById('smd-keep-open-pop'); if (old) old.remove();
+        var o = document.createElement('div');
+        o.id = 'smd-keep-open-pop';
+        o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:20px;';
+        o.innerHTML = '<div style="width:100%;max-width:380px;background:#12141c;border:1.5px solid #fbbf24;border-radius:20px;padding:24px 20px;text-align:center;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.6)">' +
+          '<div style="font-size:40px;line-height:1">&#128064;</div>' +
+          '<div style="margin-top:10px;font-weight:900;font-size:20px;color:#fbbf24">' + title + '</div>' +
+          '<div style="margin-top:10px;font-weight:700;font-size:16px;line-height:1.4;color:#fff">' + MSG + '</div>' +
+          '<button type="button" style="margin-top:18px;width:100%;background:#fbbf24;color:#000;border:none;border-radius:14px;padding:14px;font-weight:900;font-size:15px;cursor:pointer;touch-action:manipulation">Got it</button></div>';
+        o.querySelector('button').addEventListener('click', function () { o.remove(); grab(); });
+        document.body.appendChild(o);
+      }
+
+      var sentLink = false, leftAt = 0;
+      function wrapSms() {
+        var origSms = window.textSingleParent;
+        if (typeof origSms === 'function' && !origSms._smdKeep) {
+          var wrapped = function () { sentLink = true; return origSms.apply(this, arguments); };
+          wrapped._smdKeep = true;
+          window.textSingleParent = wrapped;
+        }
+      }
+      wrapSms();
+      setInterval(wrapSms, 1000);
+
+      document.addEventListener('visibilitychange', function () {
+        if (!isLive()) return;
+        if (document.visibilityState === 'hidden') { leftAt = Date.now(); return; }
+        if (leftAt && Date.now() - leftAt > 1000) show(sentLink ? 'Link sent to the parent!' : 'Your bus is still live');
+        sentLink = false; leftAt = 0; grab();
+      });
+    })();
+    </script>
+</body>
+</html>

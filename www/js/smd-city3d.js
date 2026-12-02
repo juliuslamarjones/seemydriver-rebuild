@@ -3,8 +3,8 @@
 //  - same look as the demos: blue glass towers, stone buildings, green grass, sky, sun
 //  - gold route line that buildings hide properly
 //  - street trees planted along the route
-//  - real 3D vehicles (pickup or van) that sit on the street, turn with the road,
-//    and disappear behind buildings like real objects
+//  - real 3D vehicles (pickup, van, monster truck, or school bus) that sit on the street,
+//    turn with the road, and disappear behind buildings like real objects
 // Works with MapLibre (loaded as "mapboxgl" by the shim in each page).
 // ==========================================================
 (function () {
@@ -195,14 +195,11 @@ function polyIndex(feats, origin, maxSpan, clip) {
     const ids = (x, y) => grid.get(Math.floor(x / CELL) + ',' + Math.floor(y / CELL)) || [];
     return {
         n: list.length,
-        // any part of the spot touches an area (used for buildings)
         has(ll, pad) { return near(toXY(ll, origin), pad || 0).some(([x, y]) => inside(x, y, ids(x, y))); },
-        // the whole spot sits inside an area (used for grass: the tree's footprint must be on grass)
         all(ll, pad) { return near(toXY(ll, origin), pad || 0).every(([x, y]) => inside(x, y, ids(x, y))); }
     };
 }
 function footprints(map, origin, clip) { return polyIndex(sourceFeats(map, [['building']]), origin, 3000, clip); }
-// grass, lawns, parks, woods, cemeteries (OpenMapTiles layers used by the OpenFreeMap style)
 const GREEN_LANDCOVER = /^(grass|wood|forest|park|garden|meadow|scrub|golf_course|recreation_ground|village_green)$/;
 function greenAreas(map, origin, clip) {
     return polyIndex(sourceFeats(map, [
@@ -211,7 +208,6 @@ function greenAreas(map, origin, clip) {
         ['landuse', (p) => /^(cemetery|grass|park)$/.test(String(p.class || ''))]
     ]), origin, 0, clip);
 }
-// road centre lines with a half-width per road type, so no tree sits in a lane
 const ROAD_HALF = { motorway: 16, trunk: 13, primary: 10, secondary: 9, tertiary: 8, minor: 6, service: 4.5, busway: 5, raceway: 6, rail: 3, transit: 3, track: 2.5, path: 1.8 };
 function roadIndex(map, origin, clip) {
     const CELL = 40, grid = new Map(), segs = [], lim = clip || 1e9;
@@ -259,7 +255,6 @@ function treeAt(p, rnd, out, shadows) {
     });
     shadows.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: poly(toLL([R * 0.45, R * 0.35], p), R * 0.95, 14, 0) } });
 }
-// Plants trees along `coords` within `radius` metres of `around` (or the start of the route).
 function plantTrees(map, coords, around, radius) {
     if (!map || !coords || coords.length < 2) return;
     dressNow(map);
@@ -269,7 +264,6 @@ function plantTrees(map, coords, around, radius) {
     const green = greenAreas(map, center, radius + 100);
     const roads = roadIndex(map, center, radius + 100);
     let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    // walk the route in local metres
     const pts = coords.map((c) => toXY(c, center)), cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const L = cum[cum.length - 1];
@@ -278,8 +272,6 @@ function plantTrees(map, coords, around, radius) {
     const straight = (m, span) => Math.abs(((head(m - span) - head(m + span) + 540) % 360) - 180) < 10;
     const trees = [], shadows = [];
     let count = 0;
-    // v2: trees only where the map shows grass / parks / woods, never on a building or a road,
-    // and spaced out more (fewer trees). Tries a few distances back from the road on each side.
     for (let m = 12; m < L && count < 600; m += 32) {
         const q = at(m);
         if (Math.hypot(q[0], q[1]) > radius) continue;
@@ -310,7 +302,6 @@ function plantTrees(map, coords, around, radius) {
     map.__smdTrees = { center: center, coords: coords, radius: radius, at: Date.now(), retry: (fp.n === 0 || roads.n === 0) && ((map.__smdTrees && map.__smdTrees.coords === coords ? map.__smdTrees.tries : 0) || 0) < 3, tries: ((map.__smdTrees && map.__smdTrees.coords === coords ? map.__smdTrees.tries : 0) || 0) + 1 };
     if (map.__smdTrees.retry) { try { map.once('idle', () => { if (map.__smdTrees && map.__smdTrees.retry) plantTrees(map, coords, center, radius); }); } catch (e) {} }
 }
-// Call often (e.g. every frame): replants once the vehicle has moved far from where trees were planted.
 function keepTrees(map, coords, pos) {
     const t = map && map.__smdTrees;
     if (!t || !pos || Date.now() - t.at < (t.retry ? 1500 : 4000)) return;
@@ -342,41 +333,62 @@ const KINDS = {
         [2.62, 0, .55, 1.86, .36, 1.05, 'body'], [2.9, 0, .05, 1.1, .42, .92, 'trim'],
         [2.91, -0.72, .05, .3, .78, .95, 'lamp'], [2.91, 0.72, .05, .3, .78, .95, 'lamp'],
         [-2.76, 0, .03, .05, .4, 2.5, 'seam'], [-2.77, -0.86, .05, .18, .9, 1.7, 'tail'], [-2.77, 0.86, .05, .18, .9, 1.7, 'tail'],
-        [0.4, 0, .5, 1.2, 2.55, 2.63, 'accent']] }
+        [0.4, 0, .5, 1.2, 2.55, 2.63, 'accent']] },
+    bus: { len: 8.6, wid: 2.55, h: 3.05, kmin: 2.2, parts: [
+        // 4 heavy bus tires + hubs
+        [2.65, -1.04, .96, .38, 0, .96, 'tire'], [2.65, 1.04, .96, .38, 0, .96, 'tire'],
+        [-2.55, -1.04, .96, .38, 0, .96, 'tire'], [-2.55, 1.04, .96, .38, 0, .96, 'tire'],
+        [2.65, -1.24, .54, .05, .24, .72, 'hub'], [2.65, 1.24, .54, .05, .24, .72, 'hub'],
+        [-2.55, -1.24, .54, .05, .24, .72, 'hub'], [-2.55, 1.24, .54, .05, .24, .72, 'hub'],
+        // lower skirt + black rub rails
+        [-0.35, 0, 7.7, 2.34, .42, .96, 'trim'],
+        [-0.35, 0, 7.76, 2.4, .96, 1.06, 'trim'],
+        [-0.35, 0, 7.76, 2.4, 1.56, 1.66, 'trim'],
+        // main school bus yellow cabin & side windows
+        [-0.35, 0, 7.72, 2.36, 1.06, 2.86, 'body'],
+        [-0.45, 0, 6.2, 2.4, 1.72, 2.38, 'glass'],
+        // dark roof cap + amber roof beacons
+        [-0.35, 0, 7.6, 2.26, 2.86, 3.0, 'trim'],
+        [3.15, -0.65, .24, .24, 3.0, 3.12, 'lamp'],
+        [3.15, 0.65, .24, .24, 3.0, 3.12, 'lamp'],
+        [-3.65, -0.65, .24, .24, 3.0, 3.12, 'lamp'],
+        [-3.65, 0.65, .24, .24, 3.0, 3.12, 'lamp'],
+        // front hood, windshield, grille, headlights & bumper
+        [3.75, 0, 1.15, 2.12, .52, 1.48, 'body'],
+        [3.35, 0, .55, 2.24, 1.68, 2.52, 'glass'],
+        [4.34, 0, .06, 1.25, .66, 1.22, 'grille'],
+        [4.35, -0.82, .07, .36, .92, 1.18, 'lamp'],
+        [4.35, 0.82, .07, .36, .92, 1.18, 'lamp'],
+        [4.38, 0, .28, 2.42, .38, .66, 'trim'],
+        // rear bumper & red tail lights
+        [-4.24, 0, .26, 2.4, .38, .66, 'trim'],
+        [-4.23, -0.92, .06, .26, .88, 1.45, 'tail'],
+        [-4.23, 0.92, .06, .26, .88, 1.45, 'tail']] }
 };
 // MONSTER TRUCK: black lifted pickup, gold outline, big monster wheels with gold rims
 function monsterParts() {
     const P = [], LIFT = 0.2;
     const tire = (f, r) => {
         const s = Math.sign(r), W = 0.74;
-        // big round tire side profile from stacked slabs (1.9 m tall)
         [[1.0, 0, 0.19], [1.55, 0.19, 0.49], [1.88, 0.49, 1.41], [1.55, 1.41, 1.71], [1.0, 1.71, 1.9]].forEach(([l, b, t]) => P.push([f, r, l, W, b, t, 'tire']));
-        // chunky tread lugs on the running surface
         [-0.36, 0, 0.36].forEach((o) => P.push([f + o, r, 0.16, W + 0.04, 1.84, 1.94, 'tread']));
         [-1, 1].forEach((d) => P.push([f + d * 0.96, r, 0.08, W + 0.04, 0.62, 1.28, 'tread']));
-        // gold rim, dark dish, gold center cap
         const o = r + s * (W / 2 + 0.02);
         P.push([f, o, 0.72, 0.05, 0.5, 1.4, 'rim'], [f, o, 1.06, 0.05, 0.66, 1.24, 'rim']);
         P.push([f, o + s * 0.02, 0.56, 0.05, 0.67, 1.23, 'hub'], [f, o + s * 0.04, 0.24, 0.05, 0.83, 1.07, 'rim']);
     };
     [[1.95, -1.22], [1.95, 1.22], [-1.95, -1.22], [-1.95, 1.22]].forEach(([f, r]) => tire(f, r));
     const B = (f, r, l, w, b, t, k) => P.push([f, r, l, w, b + LIFT, t + LIFT, k]);
-    // chassis, axles, gold shocks (the lift kit)
     P.push([0, 0, 5.0, 1.2, 0.8, 1.02, 'frame'], [1.95, 0, 0.26, 2.0, 0.84, 1.06, 'frame'], [-1.95, 0, 0.26, 2.0, 0.84, 1.06, 'frame']);
     [2.35, 1.55, -1.55, -2.35].forEach((f) => [-0.62, 0.62].forEach((r) => P.push([f, r, 0.16, 0.16, 1.0, 1.62, 'accent'])));
-    // body with gold outline top + bottom
     B(0, 0, 5.4, 1.96, 1.36, 1.96, 'body'); B(0, 0, 5.43, 1.99, 1.36, 1.44, 'accent'); B(0, 0, 5.45, 2.01, 1.88, 1.97, 'accent');
-    // fender flares over the monster wheels
     [1.95, -1.95].forEach((f) => [-1.18, 1.18].forEach((r) => B(f, r, 2.16, 0.62, 1.66, 1.8, 'accent')));
-    // hood with gold stripe, grille, headlights, bumpers
     B(2.2, 0, 1.0, 1.92, 1.96, 2.1, 'body'); B(2.2, 0, 1.02, 0.34, 2.1, 2.13, 'accent');
     B(2.73, 0, 0.05, 1.1, 1.46, 1.88, 'grille'); B(2.74, -0.7, 0.06, 0.34, 1.62, 1.84, 'lamp'); B(2.74, 0.7, 0.06, 0.34, 1.62, 1.84, 'lamp');
     B(2.88, 0, 0.32, 2.1, 1.12, 1.38, 'frame'); B(-2.86, 0, 0.3, 2.1, 1.12, 1.36, 'frame');
-    // cab: black, blue glass, gold roof edge, light bar
     B(0.6, 0, 1.9, 1.9, 1.96, 2.25, 'body'); B(0.6, 0, 1.92, 1.92, 2.25, 2.7, 'glass');
     B(0.55, 0, 1.86, 1.94, 2.66, 2.72, 'accent'); B(0.55, 0, 1.8, 1.86, 2.72, 2.82, 'body');
     B(1.32, 0, 0.26, 1.7, 2.82, 2.95, 'frame'); B(1.46, 0, 0.04, 1.5, 2.84, 2.93, 'lamp');
-    // bed with gold caps
     B(-1.45, 0, 2.4, 1.74, 1.96, 1.99, 'bedliner');
     B(-1.45, -0.92, 2.5, 0.12, 1.96, 2.32, 'body'); B(-1.45, 0.92, 2.5, 0.12, 1.96, 2.32, 'body'); B(-2.68, 0, 0.12, 1.9, 1.96, 2.32, 'body');
     B(-1.45, -0.92, 2.52, 0.15, 2.32, 2.38, 'accent'); B(-1.45, 0.92, 2.52, 0.15, 2.32, 2.38, 'accent'); B(-2.68, 0, 0.15, 1.92, 2.32, 2.38, 'accent');
@@ -388,7 +400,8 @@ KINDS.monster = { len: 6.0, wid: 3.2, h: 3.15, kmin: 1.9, parts: monsterParts() 
 const PALETTES = {
     monster: { body: '#0b0d12', accent: '#fbbf24', rim: '#fbbf24', glass: '#38bdf8', tire: '#0d0e10', tread: '#26282d', hub: '#111827', frame: '#1f2937', grille: '#111111', lamp: '#fff4c2', tail: '#ef4444', bedliner: '#1a1d24' },
     pickup: { body: '#0b0d12', cab: '#090b10', accent: '#fbbf24', pin: '#ffffff', glass: '#38bdf8', tire: '#030712', grille: '#111827', tail: '#ef4444' },
-    van: { body: '#f8fafc', accent: '#fbbf24', trim: '#111111', glass: '#0f172a', tire: '#0b0c0f', hub: '#cbd5e1', lamp: '#fff7c2', seam: '#94a3b8', tail: '#ef4444' }
+    van: { body: '#f8fafc', accent: '#fbbf24', trim: '#111111', glass: '#0f172a', tire: '#0b0c0f', hub: '#cbd5e1', lamp: '#fff7c2', seam: '#94a3b8', tail: '#ef4444' },
+    bus: { body: '#fbbf24', trim: '#111827', glass: '#38bdf8', tire: '#0d0e10', hub: '#d1d5db', grille: '#1f2937', lamp: '#fff7c2', tail: '#ef4444' }
 };
 
 function fleetOf(map) {
@@ -411,8 +424,6 @@ function fleetOf(map) {
         F.raf = requestAnimationFrame(tick);
         const dt = Math.min(0.1, (now - F.last) / 1000); F.last = now;
         if (!F.list.size) return;
-        // NOTE: don't wait for map.isStyleLoaded() - MapLibre reports false whenever any tile is still
-        // loading, which is ALL the time while the drone camera is moving, so the truck never got added.
         if (!map.getSource('smd3d-vehicles')) {
             if (now - (F.tryAt || 0) < 250) return;
             F.tryAt = now;
@@ -425,7 +436,6 @@ function fleetOf(map) {
         F.list.forEach((v) => { if (v.step(dt)) dirty = true; });
         if (!dirty) return;
         F.lastZoom = z;
-        // keep vehicles visible when zoomed out: grow them as the map zooms out
         const zk = Math.pow(2, 16.8 - z);
         const fs = [], sh = [];
         F.list.forEach((v) => {
@@ -447,8 +457,6 @@ function fleetOf(map) {
 }
 
 let vid = 0;
-// Drop-in replacement for a map Marker: setLngLat, setRotation, getLngLat, addTo, remove.
-// opts: { kind: 'monster' (default) | 'pickup' | 'van', colors: {...}, glide: true (smooth between far-apart GPS updates), tag: Marker }
 function vehicleMarker(map, opts) {
     opts = opts || {};
     const F = fleetOf(map);
@@ -493,11 +501,6 @@ function vehicleMarker(map, opts) {
 }
 
 // ---------- DRONE CAMERA ----------
-// Rides behind the vehicle and turns with the road. While it is following:
-//   one finger drag  = fly around the truck (left/right) and tilt up/down
-//   pinch / wheel    = climb up high to see the route, or drop down close
-//   DRONE button     = automatic fly-over: climbs, circles the truck, comes back down
-// track(pos) every frame while following, release() to give the map back to normal panning.
 function drone(map, opts) {
     opts = opts || {};
     const BASE_Z = opts.zoom || 18.3, BASE_P = opts.pitch == null ? 60 : opts.pitch;
@@ -505,9 +508,6 @@ function drone(map, opts) {
     try { map.setMaxPitch(80); } catch (e) {}
     const cont = map.getCanvasContainer ? map.getCanvasContainer() : map.getContainer();
     const ptrs = new Map();
-    // ZOOM FIX: the drone moves the camera every frame, and in MapLibre that cancels any pinch /
-    // scroll / +- zoom in progress, so zoom never "took". While following, the drone does the zooming
-    // itself (pinch, mouse wheel, double-tap, +/- buttons) and the map's own zoom handlers are off.
     const ZMIN = 11, ZMAX = 20.5;
     const setZ = (z) => { D.zoom = Math.max(ZMIN, Math.min(ZMAX, z)); };
     const interactive = (on) => {
@@ -524,7 +524,7 @@ function drone(map, opts) {
         if (ptrs.size === 1) {
             D.tour = null;
             const now = performance.now();
-            if (now - lastTap < 300) { setZ(D.zoom + 1); lastTap = 0; } else lastTap = now; // double-tap = zoom in
+            if (now - lastTap < 300) { setZ(D.zoom + 1); lastTap = 0; } else lastTap = now;
         }
         if (ptrs.size === 2) { D.pinch = pinchDist(); lastTap = 0; }
     };
@@ -532,7 +532,7 @@ function drone(map, opts) {
         if (!D.following || !ptrs.has(e.pointerId)) return;
         const p = ptrs.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
         p.x = e.clientX; p.y = e.clientY;
-        if (ptrs.size >= 2) { // two fingers = pinch zoom
+        if (ptrs.size >= 2) {
             const d = pinchDist();
             if (D.pinch > 20 && d > 20) setZ(D.zoom + Math.log2(d / D.pinch));
             D.pinch = d;
@@ -554,7 +554,6 @@ function drone(map, opts) {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
-    // when the drone takes over again, start from whatever zoom the person left the map at
     const takeZoom = () => { const z = Number(map.getZoom()); if (isFinite(z)) setZ(z); };
     const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
     const lerpAng = (a, b, k) => (a + (((b - a + 540) % 360) - 180) * k + 360) % 360;
@@ -581,7 +580,6 @@ function drone(map, opts) {
         const k = 1 - Math.exp(-dt / snap);
         const cz = Number(map.getZoom()) || z, cp = Number(map.getPitch()) || 0, cb = Number(map.getBearing()) || 0;
         const nz = cz + (z - cz) * k, np = cp + (p - cp) * k, nb = lerpAng(cb, b, k);
-        // keep the truck a little below the middle of the screen so you see the road ahead
         const lead = D.flat ? 0 : 16 * Math.pow(2, BASE_Z - nz) * (np / 60);
         const th = rad(nb), latR = rad(t.lat);
         const center = [t.lng + Math.sin(th) * lead / (Math.cos(latR) * 111320), t.lat + Math.cos(th) * lead / 110574];
@@ -594,7 +592,7 @@ function drone(map, opts) {
             D.target = { lng: Number(pos.lng), lat: Number(pos.lat), bearing: isFinite(pos.bearing) ? Number(pos.bearing) : (D.target ? D.target.bearing : 0) };
             if (!D.following) {
                 D.following = true;
-                if (D.started && !D.keepZoom) takeZoom(); // after Recenter / DRONE button: keep the close-up height instead
+                if (D.started && !D.keepZoom) takeZoom();
                 D.keepZoom = false; D.started = true; interactive(false);
                 if (api.btn) api.btn.style.opacity = '1';
                 if (D.tourPending) { D.tourPending = false; D.tour = { t0: performance.now(), dur: 15000 }; }
@@ -618,8 +616,8 @@ function drone(map, opts) {
             const go = (e) => {
                 e.preventDefault(); e.stopPropagation();
                 if (opts.onButton) opts.onButton();
-                api.recenter();                                   // land back down behind the truck...
-                if (D.following) api.tour(); else D.tourPending = true; // ...then climb, circle and come back down
+                api.recenter();
+                if (D.following) api.tour(); else D.tourPending = true;
             };
             b.addEventListener('click', go);
             host.appendChild(b);
@@ -640,11 +638,8 @@ function drone(map, opts) {
     return api;
 }
 
-
 // ==========================================================
 // CINEMATIC LOOK (landing page + sales demos)
-//  sunset sky, low golden sun, lit windows on the buildings, street lamps + traffic lights,
-//  a lit billboard, and headlight beams on the road in front of the truck
 // ==========================================================
 function windowImage(kind) {
     const W = 64, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -710,7 +705,6 @@ function cinematic(map) {
     try { map.on('load', go); map.on('styleimagemissing', () => {}); } catch (e) {}
 }
 
-// geojson + layer helper (props sit under the buildings layer so buildings hide them like real life)
 function propLayer(map, id, type, paint) {
     if (map.getSource(id)) return map.getSource(id);
     const before = type === 'fill-extrusion' ? undefined : buildingLayers(map).find((x) => map.getLayer(x));
@@ -719,7 +713,6 @@ function propLayer(map, id, type, paint) {
     return map.getSource(id);
 }
 
-// street lamps every ~48 m (alternating sides) + traffic lights wherever the route turns
 function streetProps(map, coords, opts) {
     if (!map || !coords || coords.length < 2) return;
     opts = opts || {};
@@ -734,12 +727,11 @@ function streetProps(map, coords, opts) {
     let k = 0;
     for (let m = 20; m < L && k < 900; m += 48, k++) {
         const b = brgAt(m), dir = (k % 2) ? 1 : -1, base = offsetLL(at(m), b, 0, dir * side);
-        solid.push(feat(box(base, b, 0.35 * S, 0.35 * S), '#2b2f38', 0, 7.5 * S));                                       // pole
-        solid.push(feat(box(offsetLL(base, b, 0, -dir * 1.2 * S), b, 0.5 * S, 2.6 * S), '#2b2f38', 7.2 * S, 7.6 * S));    // arm
-        solid.push(feat(box(offsetLL(base, b, 0, -dir * 2.3 * S), b, 0.9 * S, 0.7 * S), '#fff1b0', 6.9 * S, 7.3 * S));   // lamp
+        solid.push(feat(box(base, b, 0.35 * S, 0.35 * S), '#2b2f38', 0, 7.5 * S));
+        solid.push(feat(box(offsetLL(base, b, 0, -dir * 1.2 * S), b, 0.5 * S, 2.6 * S), '#2b2f38', 7.2 * S, 7.6 * S));
+        solid.push(feat(box(offsetLL(base, b, 0, -dir * 2.3 * S), b, 0.9 * S, 0.7 * S), '#fff1b0', 6.9 * S, 7.3 * S));
         glow.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: poly(offsetLL(base, b, 0, -dir * 3 * S), 5.5 * S, 16, 0) } });
     }
-    // traffic lights at turns
     let lastTL = -999;
     for (let m = 30; m < L; m += 6) {
         const turn = Math.abs(((brgAt(m + 12) - brgAt(m - 12) + 540) % 360) - 180);
@@ -760,7 +752,6 @@ function streetProps(map, coords, opts) {
     } catch (e) {}
 }
 
-// headlight beams: a bright cone on the road in front of the vehicle, follows it every frame
 function headlights(map, veh) {
     if (!map || !veh) return;
     let src = null;
@@ -768,7 +759,7 @@ function headlights(map, veh) {
         try {
             if (!veh.cur) return;
             const key = veh.cur[0].toFixed(7) + ',' + veh.cur[1].toFixed(7) + ',' + Math.round(veh.brg) + ',' + (veh.k || 0).toFixed(2);
-            if (key === veh.__beamKey) return; // only redraw when the truck actually moved
+            if (key === veh.__beamKey) return;
             veh.__beamKey = key;
             if (!src) src = propLayer(map, 'smd3d-beams', 'fill', { 'fill-color': '#fff3c4', 'fill-opacity': ['get', 'o'] });
             const K = KINDS[veh.kind], k = veh.k || 2, b = veh.brg;
@@ -788,7 +779,6 @@ function headlights(map, veh) {
     map.on('render', draw);
 }
 
-// lit billboard on two poles; the sign itself is an HTML panel that scales with distance
 function billboard(map, text, sub) {
     if (!map || typeof mapboxgl === 'undefined') return null;
     const el = document.createElement('div');
@@ -799,7 +789,7 @@ function billboard(map, text, sub) {
         (sub ? '<div style="margin-top:6px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.3em;color:#fbbf24">' + sub + '</div>' : '') + '</div>';
     const mk = new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([0, 0]).addTo(map);
     let pos = null, brg = 0, src = null;
-    const H = 16; // metres to the bottom of the sign
+    const H = 16;
     const api = {
         place(p, b) {
             pos = p; brg = b || 0;
@@ -832,7 +822,6 @@ function billboard(map, text, sub) {
     return api;
 }
 
-// Gold drop-off pin (HTML element for a map Marker)
 function pinElement(label) {
     const el = document.createElement('div');
     el.style.cssText = 'display:flex;flex-direction:column;align-items:center;pointer-events:none;';

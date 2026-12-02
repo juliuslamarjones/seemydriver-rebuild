@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SeeMyDriver Kids - Live Van Tracker</title>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+
+    <!-- Embedded SafeStorage & Firebase Init -->
+    <script>
+        window.SafeStorage = {
+            getItem(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+            setItem(key, val) { try { localStorage.setItem(key, val); } catch (e) {} },
+            removeItem(key) { try { localStorage.removeItem(key); } catch (e) {} },
+            clear() { try { localStorage.clear(); } catch (e) {} }
+        };
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAfT3ZCE8DEmjsf4FLIqDgdYIQL1woIJOI",
+            authDomain: "seemydriver-prod.firebaseapp.com",
+            databaseURL: "https://seemydriver-prod-default-rtdb.firebaseio.com",
+            projectId: "seemydriver-prod",
+            storageBucket: "seemydriver-prod.firebasestorage.app",
+            messagingSenderId: "16366013329",
+            appId: "1:16366013329:web:7e993e6ee37f940a04a064"
+        };
+        if (!firebase.apps.length) { firebase.initializeApp(firebaseConfig); }
+        const db = firebase.database();
+        window.db = db;
+
+        window.smdEnsureAuth = function () {
+            const a = firebase.auth();
+            if (a.currentUser) return Promise.resolve(a.currentUser);
+            if (window.__smdAuthPromise) return window.__smdAuthPromise;
+            window.__smdAuthPromise = new Promise((res, rej) => {
+                const un = a.onAuthStateChanged((u) => {
+                    un();
+                    if (u) res(u);
+                    else a.signInAnonymously().then((c) => res(c.user)).catch(rej);
+                });
+            }).catch((e) => { window.__smdAuthPromise = null; throw e; });
+            return window.__smdAuthPromise;
+        };
+        try { window.smdEnsureAuth().catch(() => {}); } catch (e) {}
+    </script>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- MapLibre GL JS + 3D Engine -->
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+    <script src="/js/smd-city3d.js?v=84"></script>
+
+    <style>
+        .mapboxgl-popup-content { background: #12141c !important; color: #fff !important; border-radius: 12px; border: 1px solid #262626; padding: 14px !important; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f1117; }
+        ::-webkit-scrollbar-thumb { background: #262626; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-black text-white min-h-screen flex flex-col font-sans antialiased selection:bg-amber-400 selection:text-black">
+
+    <!-- HEADER -->
+    <header class="w-full border-b border-neutral-900 bg-black/90 backdrop-blur-md px-4 py-3.5 flex items-center justify-between shrink-0 sticky top-0 z-40">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-amber-400 rounded-xl flex items-center justify-center font-black text-black text-lg shadow-[0_0_20px_rgba(251,191,36,0.3)]">
+                🚐
+            </div>
+            <div class="flex flex-col">
+                <span class="font-black text-base text-white leading-tight">SeeMyDriver <span class="text-amber-400">Kids</span></span>
+                <span id="parent-center-label" class="text-[11px] text-neutral-400">Parent Live Van View</span>
+            </div>
+        </div>
+        <div id="live-pill" class="bg-amber-400/15 text-amber-300 border border-amber-400/30 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Connecting…
+        </div>
+    </header>
+
+    <!-- MAIN PARENT VIEW -->
+    <main class="flex-1 flex flex-col p-4 max-w-4xl mx-auto w-full gap-4 pb-10">
+
+        <!-- Child & Van Status Card -->
+        <section class="bg-[#12141c] border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <div id="child-name-heading" class="font-black text-lg text-white">Student Route Tracker</div>
+                    <div id="child-status-line" class="text-xs font-bold text-amber-300 mt-0.5">Waiting for live van update…</div>
+                </div>
+                <div class="text-right shrink-0">
+                    <div id="eta-readout" class="font-mono font-black text-base text-emerald-400">-- min</div>
+                    <div id="distance-readout" class="font-mono text-[11px] text-neutral-400">-- mi away</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-neutral-800 text-xs">
+                <div class="bg-black/60 border border-neutral-800/80 rounded-xl px-3 py-2">
+                    <div class="text-[10px] uppercase text-neutral-500 font-bold">Driver</div>
+                    <div id="lbl-driver" class="text-white font-bold truncate mt-0.5">--</div>
+                </div>
+                <div class="bg-black/60 border border-neutral-800/80 rounded-xl px-3 py-2">
+                    <div class="text-[10px] uppercase text-neutral-500 font-bold">Destination</div>
+                    <div id="lbl-dest" class="text-amber-200 font-bold truncate mt-0.5">--</div>
+                </div>
+                <div class="bg-black/60 border border-neutral-800/80 rounded-xl px-3 py-2 col-span-2 sm:col-span-1">
+                    <div class="text-[10px] uppercase text-neutral-500 font-bold">Scan Timestamps</div>
+                    <div id="lbl-timestamps" class="text-neutral-300 font-mono text-[11px] truncate mt-0.5">On: -- · Off: --</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- LIVE VAN MAP -->
+        <div class="w-full h-[380px] bg-neutral-900 border border-neutral-800 rounded-3xl relative overflow-hidden shadow-2xl">
+            <div id="parent-map-container" class="w-full h-full"></div>
+
+            <div id="smd-map-topleft" style="position:absolute;top:12px;left:12px;z-index:20;display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:calc(100% - 64px);pointer-events:none;">
+                <div id="van-speed-badge" class="bg-black/85 border border-neutral-800 rounded-xl px-3 py-1 font-mono text-[11px] font-bold text-amber-400 backdrop-blur-md shadow-lg">
+                    Van: -- mph
+                </div>
+                <button type="button" id="parent-3d-btn" onclick="window.toggleParent3D()" class="bg-[#12141c] hover:bg-neutral-800 border border-neutral-800 text-amber-400 font-bold text-xs px-3.5 py-2 rounded-xl shadow-xl cursor-pointer transition" style="pointer-events:auto;">
+                    🌐 3D: ON
+                </button>
+            </div>
+
+            <div class="absolute bottom-4 left-4 right-4 z-20 flex justify-between items-center">
+                <button type="button" onclick="window.fitParentRoute()" class="bg-neutral-900/90 hover:bg-neutral-800 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl border border-neutral-800 shadow-xl transition cursor-pointer">
+                    Fit Route
+                </button>
+                <button type="button" onclick="window.followVanNow()" class="bg-amber-400 hover:bg-amber-300 text-black text-xs font-black px-4 py-2.5 rounded-xl shadow-xl transition cursor-pointer">
+                    Follow Van
+                </button>
+            </div>
+        </div>
+
+        <!-- Optional Full Route Roster Summary (shown if viewing general route link) -->
+        <section id="route-roster-card" class="hidden bg-[#12141c] border border-neutral-800 rounded-2xl p-4 shadow-xl">
+            <h2 class="font-black text-sm text-white mb-2.5">Van Route Roster Status</h2>
+            <div id="parent-roster-list" class="flex flex-col gap-2"></div>
+        </section>
+    </main>
+
+    <script>
+    (function () {
+        'use strict';
+
+        const FULL_MAPBOX_TOKEN = 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
+        if (window.mapboxgl) {
+            window.mapboxgl.accessToken = FULL_MAPBOX_TOKEN;
+        }
+
+        const S3 = window.SMD3D || null;
+        const params = new URLSearchParams(window.location.search);
+        const compUuid = params.get('comp') || 'kids_demo_center';
+        const sessionId = params.get('session') || '';
+        const targetStudentId = params.get('student') || '';
+
+        let destLat = parseFloat(params.get('lat')) || 29.9988;
+        let destLng = parseFloat(params.get('lng')) || -95.2622;
+        let driverName = params.get('driver') || 'Van Driver';
+        let destAddress = params.get('dest') || 'Daycare Center';
+
+        let map = null;
+        let vanMarker = null;
+        let destMarker = null;
+        let is3D = true;
+        let followVan = true;
+        let routeCoords = null;
+        let lastRouteFetch = 0;
+        let latestVanPos = null;
+
+        function formatClock(ts) {
+            if (!ts) return '--';
+            return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function milesBetween(lat1, lon1, lat2, lon2) {
+            const R = 3958.8;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function updateEta(vanLat, vanLng, speedMph) {
+            const distMi = milesBetween(vanLat, vanLng, destLat, destLng);
+            const effectiveMph = speedMph && speedMph > 5 ? speedMph : 24;
+            const etaMin = Math.max(1, Math.round((distMi / effectiveMph) * 60));
+            const etaEl = document.getElementById('eta-readout');
+            const distEl = document.getElementById('distance-readout');
+            if (etaEl) etaEl.textContent = `${etaMin} min`;
+            if (distEl) distEl.textContent = `${distMi.toFixed(1)} mi away`;
+        }
+
+        function createVanElement() {
+            const el = document.createElement('div');
+            el.innerHTML = `
+                <div style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0px 10px 14px rgba(0,0,0,0.8));">
+                    <svg viewBox="0 0 24 36" width="38" height="56" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="1" y="8" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+                        <rect x="19" y="8" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+                        <rect x="1" y="24" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+                        <rect x="19" y="24" width="4" height="8" rx="1.5" fill="#030712" stroke="#fbbf24" stroke-width="0.75"/>
+                        <rect x="3.5" y="11" width="17" height="22" rx="3" fill="#1f2937" stroke="#fbbf24" stroke-width="1.25"/>
+                        <rect x="3.5" y="20" width="17" height="4" fill="#f59e0b"/>
+                        <line x1="3.5" y1="22" x2="20.5" y2="22" stroke="#ffffff" stroke-width="1" opacity="0.9"/>
+                        <path d="M5.5 11H18.5V5C18.5 3.34315 17.1569 2 15.5 2H8.5C6.84315 2 5.5 3.34315 5.5 5V11Z" fill="#111827" stroke="#374151" stroke-width="1.25"/>
+                        <path d="M7 7.5H17L16 4H8L7 7.5Z" fill="#38bdf8" fill-opacity="0.95" stroke="#bae6fd" stroke-width="0.75"/>
+                        <circle cx="6.5" cy="3" r="1.25" fill="#fbbf24"/>
+                        <circle cx="17.5" cy="3" r="1.25" fill="#fbbf24"/>
+                    </svg>
+                </div>
+            `;
+            return el;
+        }
+
+        function initMap() {
+            if (!window.mapboxgl) return;
+            map = new window.mapboxgl.Map({
+                container: 'parent-map-container',
+                maxPitch: 70,
+                style: S3 ? S3.STYLE : {
+                    version: 8,
+                    sources: { 'osm': { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256 } },
+                    layers: [{ id: 'osm-raster', type: 'raster', source: 'osm' }]
+                },
+                center: [destLng, destLat],
+                zoom: 15,
+                pitch: S3 ? 60 : 50,
+                bearing: -17,
+                antialias: true
+            });
+            if (S3) S3.dress(map);
+            map.addControl(new window.mapboxgl.NavigationControl(), 'top-right');
+            map.on('dragstart', () => { followVan = false; });
+
+            map.on('load', () => {
+                const destEl = S3 ? S3.pinElement('CENTER') : document.createElement('div');
+                if (!S3) destEl.innerHTML = `<div style="width: 22px; height: 22px; background: #10b981; border: 3px solid #fff; border-radius: 50%;"></div>`;
+                destMarker = new window.mapboxgl.Marker({ element: destEl }).setLngLat([destLng, destLat]).addTo(map);
+
+                map.addSource('parent-route', {
+                    type: 'geojson',
+                    data: {
+                        type: 'Feature',
+                        properties: {},
+                        geometry: { type: 'LineString', coordinates: [[destLng, destLat], [destLng, destLat]] }
+                    }
+                });
+
+                if (S3) S3.routeLayers(map, 'parent-route', 'parent-route-layer');
+                else map.addLayer({
+                    id: 'parent-route-layer',
+                    type: 'line',
+                    source: 'parent-route',
+                    layout: { 'line-join': 'round', 'line-cap': 'round' },
+                    paint: { 'line-color': '#f59e0b', 'line-width': 5, 'line-opacity': 0.95 }
+                });
+
+                if (latestVanPos) updateVanOnMap(latestVanPos.lat, latestVanPos.lng);
+            });
+        }
+
+        async function updateRouteLine(originLng, originLat) {
+            const now = Date.now();
+            if (now - lastRouteFetch < 10000) return;
+            lastRouteFetch = now;
+
+            try {
+                const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${originLng},${originLat};${destLng},${destLat}?geometries=geojson&access_token=${FULL_MAPBOX_TOKEN}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data && data.routes && data.routes.length > 0) {
+                    routeCoords = data.routes[0].geometry.coordinates;
+                    if (map && map.getSource('parent-route')) {
+                        map.getSource('parent-route').setData({
+                            type: 'Feature',
+                            properties: {},
+                            geometry: { type: 'LineString', coordinates: routeCoords }
+                        });
+                    }
+                }
+            } catch (err) {
+                console.error('Parent route fetch error:', err);
+            }
+        }
+
+        function updateVanOnMap(lat, lng) {
+            latestVanPos = { lat, lng };
+            if (!map) return;
+            const lngLat = [lng, lat];
+
+            if (!vanMarker) {
+                if (S3) {
+                    vanMarker = S3.vehicleMarker(map, { kind: window.SMD_VEHICLE_KIND || 'monster', colors: window.SMD_VEHICLE_COLORS || null, glide: true }).setLngLat(lngLat);
+                } else {
+                    vanMarker = new window.mapboxgl.Marker({ element: createVanElement() }).setLngLat(lngLat).addTo(map);
+                }
+                map.flyTo({ center: lngLat, zoom: 16, duration: 900 });
+            } else {
+                vanMarker.setLngLat(lngLat);
+                if (followVan) {
+                    map.easeTo({ center: lngLat, duration: 700 });
+                }
+            }
+
+            if (destMarker) destMarker.setLngLat([destLng, destLat]);
+            updateRouteLine(lng, lat);
+        }
+
+        function applyStudentDisplay(stu) {
+            const nameEl = document.getElementById('child-name-heading');
+            const statusEl = document.getElementById('child-status-line');
+            const tsEl = document.getElementById('lbl-timestamps');
+
+            if (!stu) {
+                if (nameEl) nameEl.textContent = 'Van Route Tracker';
+                if (statusEl) statusEl.textContent = 'Tracking live van position.';
+                return;
+            }
+
+            if (nameEl) nameEl.textContent = stu.name || 'Student';
+            if (tsEl) tsEl.textContent = `On: ${formatClock(stu.boardedAt)} · Off: ${formatClock(stu.droppedAt)}`;
+
+            if (statusEl) {
+                if (stu.status === 'onboard') {
+                    statusEl.textContent = `● On board van (scanned ${formatClock(stu.boardedAt)})`;
+                    statusEl.className = 'text-xs font-bold text-emerald-400 mt-0.5';
+                } else if (stu.status === 'off') {
+                    statusEl.textContent = `✓ Checked off safely (${formatClock(stu.droppedAt)})`;
+                    statusEl.className = 'text-xs font-bold text-sky-400 mt-0.5';
+                } else {
+                    statusEl.textContent = 'Waiting for boarding scan';
+                    statusEl.className = 'text-xs font-bold text-amber-300 mt-0.5';
+                }
+            }
+        }
+
+        function renderFullRoster(studentsObj) {
+            const card = document.getElementById('route-roster-card');
+            const list = document.getElementById('parent-roster-list');
+            if (!card || !list || !studentsObj) return;
+
+            const entries = Object.values(studentsObj);
+            if (!entries.length) return;
+
+            card.classList.remove('hidden');
+            list.innerHTML = '';
+
+            entries.forEach((s) => {
+                const badge = s.status === 'onboard'
+                    ? `<span class="text-[11px] font-bold text-emerald-400">On Board (${formatClock(s.boardedAt)})</span>`
+                    : s.status === 'off'
+                        ? `<span class="text-[11px] font-bold text-sky-400">Checked Off (${formatClock(s.droppedAt)})</span>`
+                        : `<span class="text-[11px] text-neutral-400">Waiting</span>`;
+
+                const row = document.createElement('div');
+                row.className = 'bg-black/60 border border-neutral-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs';
+                row.innerHTML = `<span class="font-bold text-white">${s.name}</span>${badge}`;
+                list.appendChild(row);
+            });
+        }
+
+        window.toggleParent3D = function () {
+            if (!map) return;
+            is3D = !is3D;
+            map.easeTo({ pitch: is3D ? (S3 ? 60 : 50) : 0, bearing: is3D ? -17 : 0, duration: 800 });
+            const btn = document.getElementById('parent-3d-btn');
+            if (btn) btn.textContent = is3D ? '🌐 3D: ON' : '🌐 2D: ON';
+        };
+
+        window.fitParentRoute = function () {
+            if (!map || !latestVanPos) return;
+            followVan = false;
+            const bounds = new window.mapboxgl.LngLatBounds();
+            bounds.extend([latestVanPos.lng, latestVanPos.lat]);
+            bounds.extend([destLng, destLat]);
+            map.fitBounds(bounds, { padding: 70, maxZoom: 16, duration: 900 });
+        };
+
+        window.followVanNow = function () {
+            followVan = true;
+            if (map && latestVanPos) {
+                map.flyTo({ center: [latestVanPos.lng, latestVanPos.lat], zoom: 16.5, duration: 800 });
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('parent-center-label').textContent = `Center: ${compUuid}`;
+            document.getElementById('lbl-driver').textContent = driverName;
+            document.getElementById('lbl-dest').textContent = destAddress;
+
+            initMap();
+
+            if (!sessionId) {
+                document.getElementById('live-pill').textContent = 'Demo Link';
+                document.getElementById('child-status-line').textContent = 'Add ?comp=...&session=...&student=... to view a live van session.';
+                return;
+            }
+
+            if (window.db && typeof window.smdEnsureAuth === 'function') {
+                window.smdEnsureAuth().then(() => {
+                    const sessionRef = window.db.ref(`companies/${compUuid}/broadcasts/${sessionId}`);
+
+                    sessionRef.on('value', (snap) => {
+                        const data = snap.val();
+                        if (!data) return;
+
+                        if (data.driverName) {
+                            driverName = data.driverName;
+                            document.getElementById('lbl-driver').textContent = driverName;
+                        }
+                        if (data.destAddress) {
+                            destAddress = data.destAddress;
+                            document.getElementById('lbl-dest').textContent = destAddress;
+                        }
+                        if (typeof data.destLat === 'number') destLat = data.destLat;
+                        if (typeof data.destLng === 'number') destLng = data.destLng;
+
+                        const speedMph = Number(data.speed || 0);
+                        document.getElementById('van-speed-badge').textContent = `Van: ${speedMph} mph`;
+
+                        const isRecent = data.timestamp && (Date.now() - data.timestamp < 120000);
+                        const pill = document.getElementById('live-pill');
+                        if (data.routeStatus === 'completed') {
+                            pill.className = 'bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-bold px-3 py-1 rounded-full';
+                            pill.textContent = 'Route Completed';
+                        } else if (isRecent) {
+                            pill.className = 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5';
+                            pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Live`;
+                        } else {
+                            pill.className = 'bg-amber-400/15 text-amber-300 border border-amber-400/30 text-xs font-bold px-3 py-1 rounded-full';
+                            pill.textContent = 'Signal Pause';
+                        }
+
+                        if (typeof data.lat === 'number' && typeof data.lng === 'number') {
+                            updateVanOnMap(data.lat, data.lng);
+                            updateEta(data.lat, data.lng, speedMph);
+                        }
+
+                        if (data.students) {
+                            if (targetStudentId && data.students[targetStudentId]) {
+                                applyStudentDisplay(data.students[targetStudentId]);
+                            } else {
+                                renderFullRoster(data.students);
+                            }
+                        }
+                    });
+                }).catch((err) => console.error('Parent Firebase listener error:', err));
+            }
+        });
+    })();
+    </script>
+</body>
+</html>

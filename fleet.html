@@ -515,7 +515,7 @@ let fleetData = readSavedDrivers();
                 const merged = {};
                 Object.keys(jobs).forEach((sid) => {
                     const j = jobs[sid];
-                    if (!j || typeof j !== 'object' || j.ended) return;
+                    if (!j || typeof j !== 'object' || j.ended || j.vertical === 'kids') return;   // Kids bus routes live on the Kids dashboard
                     const g = liveGps[sid];
                     const hasLive = g && isFinite(Number(g.lat)) && isFinite(Number(g.lng));
                     merged[sid] = Object.assign({}, j, hasLive ? { lat: Number(g.lat), lng: Number(g.lng), speed: g.speed || 0, heading: g.heading || 0, timestamp: g.timestamp || j.timestamp, paused: !!g.paused, live: true } : { live: false });
