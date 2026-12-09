@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SeeMyDriver Towing · Live demo</title>
+<meta name="theme-color" content="#0a0a0b">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>if (window.maplibregl) { window.mapboxgl = Object.create(window.maplibregl); }</script>
+<script src="/js/smd-city3d.js?v=94"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@700;800;900&family=Nunito+Sans:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+/* SeeMyDriver Towing live demo: stranded driver watches the tow truck come to them, then follows the car to the shop. */
+:root{--g:#ffc61a;--gd:#b8860b;--k:#0a0a0b;--ink:#111;--mut:#5a5a5a;--ok:#2fbf7a;--o:#ff7a1a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--k);font-family:"Nunito Sans",system-ui,-apple-system,sans-serif}
+#map{position:absolute;inset:0}
+.maplibregl-ctrl-top-right,.maplibregl-ctrl-bottom-left{display:none!important}
+.maplibregl-ctrl-attrib{font-size:9px!important}
+
+/* their brand bar */
+.bar{position:absolute;z-index:7;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:calc(9px + env(safe-area-inset-top,0px)) 12px 9px;background:#0a0a0b;border-bottom:4px solid var(--g);box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.lg{display:flex;align-items:center;gap:8px;min-width:0}
+.lg .emb{width:42px;height:42px;flex:none}.lg .nm b em{font-style:normal;color:var(--g)}
+.lg .sep{width:2.5px;height:34px;background:var(--k);flex:none}
+.lg .nm{display:flex;flex-direction:column;line-height:1;min-width:0}
+.lg .nm b{font:400 23px/1 Anton,Impact,sans-serif;color:#fff;letter-spacing:.02em}
+.lg .nm small{font:900 10px/1.4 Inter,sans-serif;color:var(--g);letter-spacing:.24em;white-space:nowrap}
+.live{margin-left:auto;display:flex;align-items:center;gap:6px;font-weight:900;font-size:11px;color:#ffe08a;background:rgba(255,198,26,.16);border:1.5px solid var(--g);padding:5px 9px;border-radius:999px;flex:none}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--g);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(255,198,26,0)}0%{box-shadow:0 0 0 0 rgba(255,198,26,.6)}}
+
+/* notifications that drop in from the top and stack */
+#stack{position:absolute;z-index:8;left:10px;right:10px;top:calc(68px + env(safe-area-inset-top,0px));max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.nt{background:rgba(255,255,255,.97);border-radius:18px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 14px 34px rgba(0,0,0,.28);border-left:6px solid var(--g);transform:translateY(-120%);opacity:0;transition:transform .55s cubic-bezier(.2,.9,.3,1.25),opacity .4s,max-height .4s,margin .4s,padding .4s;max-height:90px}
+.nt.in{transform:none;opacity:1}
+.nt.out{opacity:0;transform:translateY(-30%) scale(.96);max-height:0;padding-top:0;padding-bottom:0;margin-top:-8px}
+.nt .ic{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--g)}
+.nt .ic.dk{background:var(--k)}
+.nt .tx{min-width:0;flex:1}
+.nt .ap{display:flex;justify-content:space-between;font:800 10.5px/1 "Nunito Sans",sans-serif;color:#7a857f;letter-spacing:.06em;margin-bottom:3px}
+.nt b{display:block;font-weight:900;font-size:15px;color:var(--ink);line-height:1.2}
+.nt small{display:block;font-weight:800;font-size:12px;color:var(--mut)}
+
+/* bottom card */
+.sheet{position:absolute;z-index:5;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:14px 14px calc(12px + env(safe-area-inset-bottom,0px));box-shadow:0 -14px 34px rgba(0,0,0,.25);border-top:4px solid var(--g)}
+@media(min-width:760px){.sheet{left:18px;right:auto;bottom:18px;width:390px;border-radius:22px;border:2px solid var(--k);border-top:5px solid var(--g)}}
+.who{display:flex;align-items:center;gap:11px}
+.av{width:46px;height:46px;flex:none;border-radius:15px;background:linear-gradient(135deg,#ffe08a,var(--g));display:grid;place-items:center;font:700 24px Anton,Impact,sans-serif;color:#fff}
+.who h1{margin:0;font:400 22px/1.1 Anton,Impact,sans-serif;color:var(--k);letter-spacing:.01em;text-transform:uppercase}
+.who p{margin:2px 0 0;font-weight:800;font-size:12.5px;color:var(--mut)}
+.nums{margin-top:11px;display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+.nums div{background:#fbf5e2;border-radius:14px;padding:8px 10px}
+.nums small{display:block;font-weight:900;font-size:10px;letter-spacing:.14em;color:var(--mut)}
+.nums b{display:block;font:400 27px/1.1 Anton,Impact,sans-serif;color:var(--k)}
+.nums .big b{color:var(--gd)}
+.steps{margin-top:11px;display:flex}
+.st{flex:1;text-align:center;position:relative}
+.st::before{content:"";position:absolute;top:13px;left:-50%;width:100%;height:3px;background:#dfe5dc}
+.st:first-child::before{display:none}
+.st.on::before{background:var(--g)}
+.dot{position:relative;z-index:1;width:28px;height:28px;margin:0 auto;border-radius:50%;background:#eef2ec;border:2px solid #cdd6c9;display:grid;place-items:center;transition:all .35s}
+.st.on .dot{background:var(--g);border-color:var(--g)}
+.st.now .dot{box-shadow:0 0 0 6px rgba(255,198,26,.25);transform:scale(1.1)}
+.dot svg{opacity:0}.st.on .dot svg{opacity:1}
+.st span{display:block;margin-top:5px;font-weight:900;font-size:10px;color:#9aa39c}
+.st.on span{color:var(--ink)}
+.call{margin-top:11px;display:flex;gap:8px}
+.call a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:14px;background:var(--k);color:#fff;text-decoration:none;font-weight:900;font-size:14.5px}
+.call a.g{background:var(--g);color:#0f2a06}
+.pw{margin-top:9px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:800;font-size:11px;color:#8a948e}
+.pw svg{width:16px;height:16px}
+
+.glow{position:absolute;inset:0;z-index:3;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(255,198,26,.32),transparent 55%);opacity:0;transition:opacity .8s}
+.glow.on{opacity:1}
+.hzd{pointer-events:none;display:flex;gap:16px;transform:translateY(-6px)}
+.hzd i{width:10px;height:10px;border-radius:50%;background:#ff9a1a;box-shadow:0 0 14px 6px rgba(255,154,26,.8);animation:hz 0.9s steps(1) infinite}
+.hzd.off i{display:none}
+@keyframes hz{50%{opacity:.1;box-shadow:none}}
+.exh{pointer-events:none;position:relative;width:10px;height:10px}
+.exh i{position:absolute;left:0;bottom:0;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle,rgba(210,210,215,.75),rgba(180,180,185,0) 70%);opacity:0}
+.exh.puff i{animation:puff 1.6s linear infinite}
+.exh i:nth-child(2){animation-delay:.4s!important}.exh i:nth-child(3){animation-delay:.8s!important}.exh i:nth-child(4){animation-delay:1.2s!important}
+@keyframes puff{0%{transform:translate(0,0) scale(.5);opacity:.85}100%{transform:translate(-18px,-34px) scale(3.2);opacity:0}}
+.man{pointer-events:none;position:relative;filter:drop-shadow(0 4px 3px rgba(0,0,0,.6))}
+.man b{position:absolute;left:18px;top:-2px;width:8px;height:8px;border-radius:50%;background:rgba(230,230,235,.7);animation:cig 3s ease-out infinite;opacity:0}
+.man b:nth-of-type(2){animation-delay:1s}.man b:nth-of-type(3){animation-delay:2s}
+@keyframes cig{0%{transform:translate(0,0) scale(.4);opacity:.8}100%{transform:translate(8px,-34px) scale(2.4);opacity:0}}
+.man.wait svg{animation:sway 2.4s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes sway{50%{transform:rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){.exh i,.man b,.hzd i,.man.wait svg{animation:none}}
+.ctl{position:absolute;z-index:5;left:10px;right:66px;bottom:calc(var(--sheetH,230px) + 10px);display:flex;flex-wrap:wrap;gap:7px}
+@media(min-width:760px){.ctl{left:428px;right:76px;bottom:18px}}
+.ctl button,.zm button{min-height:40px;padding:0 12px;border-radius:13px;background:rgba(10,10,11,.92);color:#ffe08a;border:1.5px solid rgba(255,198,26,.7);font:900 13px "Nunito Sans",sans-serif;cursor:pointer;touch-action:manipulation;backdrop-filter:blur(6px)}
+.ctl button.on,.ctl button:active,.zm button:active{background:var(--g);color:#0f2a06}
+.zm{position:absolute;z-index:5;right:10px;bottom:calc(var(--sheetH,230px) + 10px);display:grid;gap:7px}
+@media(min-width:760px){.zm{bottom:18px;right:18px}}
+.zm button{width:46px;height:46px;padding:0;font:900 24px/1 "Nunito Sans",sans-serif}
+.ctl button.song{background:#ffc61a;color:#0a0a0b;border-color:#ffc61a;font-size:14px}
+.ctl button.song.on{background:#0a0a0b;color:#ffc61a}
+#tapSound{position:absolute;z-index:9;left:50%;bottom:calc(var(--sheetH,230px) + 64px);transform:translateX(-50%);min-height:50px;padding:0 22px;border-radius:999px;border:3px solid #0a0a0b;background:#ffc61a;color:#0a0a0b;font:900 17px Inter,sans-serif;cursor:pointer;box-shadow:0 0 0 8px rgba(255,198,26,.3),0 12px 28px rgba(0,0,0,.5);animation:tsP 1.4s ease-in-out infinite;white-space:nowrap}
+@media(min-width:760px){#tapSound{bottom:84px}}
+#tapSound[hidden]{display:none}
+@keyframes tsP{50%{box-shadow:0 0 0 14px rgba(255,198,26,.1),0 12px 28px rgba(0,0,0,.5)}}
+@media(max-width:759px){body.show .nums,body.show .call{display:none}body.show .sheet{padding-top:10px}}
+.full{display:none}
+@media(min-width:420px){.full{display:inline-block}}
+.tag{position:absolute;z-index:4;right:12px;bottom:calc(var(--sheetH,230px) + 66px);font-weight:900;font-size:10.5px;color:#fff;background:rgba(10,10,11,.85);padding:4px 8px;border-radius:999px;letter-spacing:.1em}
+@media(min-width:760px){.tag{bottom:80px;right:18px}}
+
+/* van name sign that rides above the 3D van */
+.vt{pointer-events:none;display:flex;align-items:center;gap:6px;background:#fff;border:2.5px solid var(--g);border-radius:10px;padding:4px 8px 4px 6px;box-shadow:0 6px 16px rgba(0,0,0,.3);white-space:nowrap}
+.vt{background:#0a0a0b!important}.vt .emb{width:22px;height:22px}
+
+.vt b{font:400 14px/1 Anton,Impact,sans-serif;color:#ffc61a;letter-spacing:.06em}
+
+/* start screen: the song only plays after "Watch the demo" is tapped */
+#intro{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 30%,rgba(255,198,26,.35),transparent 60%),rgba(8,8,9,.86);backdrop-filter:blur(3px);transition:opacity .5s}
+#intro.gone{opacity:0;pointer-events:none}
+.ib{max-width:460px;width:100%;text-align:center;color:#fff}
+.ib .card{display:inline-flex;align-items:center;gap:10px;background:#fff;border-radius:18px;padding:12px 18px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.ib .card{background:#0a0a0b!important;border:3px solid #ffc61a}.ib .card .emb{width:64px;height:64px}
+
+.ib .card b{display:block;font:400 38px/1 Anton,Impact,sans-serif;color:#fff;text-align:left}.ib .card b em{font-style:normal;color:#ffc61a}
+.ib .card small{display:block;font:900 13px/1.5 Inter,sans-serif;color:#ffc61a;letter-spacing:.3em;text-align:left}
+.ib h2{margin:22px 0 6px;font:400 40px/1.05 Anton,Impact,sans-serif;letter-spacing:.01em;text-transform:uppercase}
+.ib h2 span{color:var(--g)}
+.ib p{margin:0 auto;max-width:380px;font-weight:800;font-size:16px;line-height:1.4;color:#d4ddd7}
+.go{margin-top:22px;min-height:58px;padding:0 30px;border-radius:999px;border:0;background:var(--g);color:#0f2a06;font:900 19px "Nunito Sans",sans-serif;cursor:pointer;box-shadow:0 0 0 6px rgba(255,198,26,.25),0 14px 30px rgba(0,0,0,.35);animation:goP 1.8s ease-in-out infinite}
+@keyframes goP{50%{box-shadow:0 0 0 12px rgba(255,198,26,.12),0 14px 30px rgba(0,0,0,.35)}}
+.ib .by{margin-top:18px;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:800;font-size:12.5px;color:#aab6ae}
+.ib .by svg{width:20px;height:20px}
+.quiet{margin-top:10px;background:none;border:0;color:#aab6ae;font:800 13px "Nunito Sans",sans-serif;text-decoration:underline;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.go{animation:none}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header class="bar">
+  <div class="lg" aria-label="SeeMyDriver Towing"><svg class="emb" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#0a0a0b" stroke-width="2.4"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#0a0a0b" stroke-width="2.4"/><circle class="pu" cx="22.5" cy="33" r="5.8" fill="#0a0a0b"/><circle class="pu" cx="41.5" cy="33" r="5.8" fill="#0a0a0b"/><circle cx="24.6" cy="30.4" r="1.8" fill="#fff"/><circle cx="43.6" cy="30.4" r="1.8" fill="#fff"/><path d="M24 52 q8 5 16 0" stroke="#0a0a0b" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><span class="nm"><b>SEE<em>MY</em>DRIVER</b><small>TOWING · LIVE</small></span></div>
+  <span class="live"><i></i>LIVE</span>
+</header>
+
+<div id="stack" role="status" aria-live="polite"></div>
+<div class="glow" id="glow"></div>
+
+<div class="ctl" role="toolbar" aria-label="Demo controls">
+  <button type="button" id="bDrone">Drone view</button>
+  <button type="button" id="bFollow" class="on">Follow van</button>
+  <button type="button" id="bFit">Whole route</button>
+  <button type="button" id="bSpeed" class="full">Speed 1×</button>
+  <button type="button" id="bAgain" class="full">Restart</button>
+  <button type="button" id="bSong" class="song">🎵 Play music</button>
+</div>
+<button type="button" id="tapSound" hidden>🎵 Tap for the music</button>
+<div class="zm"><button type="button" id="bIn" aria-label="Zoom in">+</button><button type="button" id="bOut" aria-label="Zoom out">−</button></div>
+<span class="tag">DEMO</span>
+
+<section class="sheet">
+  <div class="who"><div class="av"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0a0a0b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17V9l3-4h7l2 4h4a2 2 0 0 1 2 2v6"/><path d="M3 17h18"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></svg></div><div><h1 id="head">Your tow truck is on the way</h1><p>Truck 7 · Driver Mike · Wrecker</p></div></div>
+  <div class="nums"><div class="big"><small id="etaL">PICKUP IN</small><b id="eta">--</b></div><div><small>DISTANCE</small><b id="dist">--</b></div></div>
+  <div class="steps" id="steps">
+    <div class="st"><div class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0a0a0b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><span>Dispatched</span></div>
+    <div class="st"><div class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0a0a0b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><span>Arrived</span></div>
+    <div class="st"><div class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0a0a0b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><span>Hooked up</span></div>
+    <div class="st"><div class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0a0a0b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><span>On the way</span></div>
+    <div class="st"><div class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0a0a0b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><span>Delivered</span></div>
+  </div>
+  <div class="call">
+    <a href="sms:+18329025417" class="g"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>Text your driver</a>
+  </div>
+  <div class="pw" style="display:none"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#111" stroke-width="3"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#111" stroke-width="3"/><circle cx="22.5" cy="33" r="6" fill="#111"/><circle cx="41.5" cy="33" r="6" fill="#111"/></svg>Live tracking by SeeMyDriver Care</div>
+</section>
+
+<div id="intro">
+  <div class="ib">
+    <div class="card"><svg class="emb" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#0a0a0b" stroke-width="2.4"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#0a0a0b" stroke-width="2.4"/><circle class="pu" cx="22.5" cy="33" r="5.8" fill="#0a0a0b"/><circle class="pu" cx="41.5" cy="33" r="5.8" fill="#0a0a0b"/><circle cx="24.6" cy="30.4" r="1.8" fill="#fff"/><circle cx="43.6" cy="30.4" r="1.8" fill="#fff"/><path d="M24 52 q8 5 16 0" stroke="#0a0a0b" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><span><b>SEE<em>MY</em>DRIVER</b><small>TOWING</small></span></div>
+    <h2>Stuck on the side of the road?<br><span>Watch your tow truck roll in.</span></h2>
+    <p>Here's what your stranded customer sees: one text, then the truck coming to them live, all the way to the shop.</p>
+    <button type="button" class="go" id="go">▶ Watch the demo</button><br>
+    <button type="button" class="quiet" id="goQuiet">Watch without sound</button>
+    <div class="by"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#111" stroke-width="3"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#111" stroke-width="3"/><circle cx="22.5" cy="33" r="6" fill="#111"/><circle cx="41.5" cy="33" r="6" fill="#111"/></svg>Live tracking for towing &amp; roadside · SeeMyDriver</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const TOKEN = 'pk.eyJ1Ijoic29ubnlqb25lczIwMTQiLCJhIjoiY212NHExMmxjMTBmODJ3cHh5cmcxbmZyZSJ9.wq8EANp8vooYz3gE2o4Krg';
+  // Houston, off Hwy 249: tow yard -> stranded car -> the shop.
+  const VAN0 = [-95.5478, 29.9702], HOME = [-95.5562, 29.9792], CLINIC = [-95.5702, 29.9878];
+  const APPROACH_S = 20, DRIVE_S = 46, START = { h: 9, m: 5 };
+  const S3 = window.SMD3D || null;
+
+  // ---- custom 3D wrecker tow truck (round wheels, light bar, boom, underlift) ----
+  if (S3 && S3.KINDS && !S3.KINDS.tow) {
+    const P = [];
+    const tire = (f, r) => {
+      const s = Math.sign(r), W = 0.52;
+      [[0.62, 0, 0.13], [0.98, 0.13, 0.32], [1.14, 0.32, 0.82], [0.98, 0.82, 1.01], [0.62, 1.01, 1.14]].forEach(([l, b, t]) => P.push([f, r, l, W, b, t, 'tire']));
+      const o = r + s * (W / 2 + 0.02);
+      P.push([f, o, 0.62, 0.05, 0.28, 0.86, 'rim'], [f, o + s * 0.02, 0.36, 0.05, 0.4, 0.74, 'hub'], [f, o + s * 0.04, 0.14, 0.05, 0.5, 0.64, 'rim']);
+    };
+    [[2.55, -1.02], [2.55, 1.02], [-1.25, -1.02], [-1.25, 1.02], [-2.45, -1.02], [-2.45, 1.02]].forEach(([f, r]) => tire(f, r));
+    P.push([0, 0, 7.6, 1.0, 0.55, 0.85, 'frame']);
+    // cab
+    P.push([2.35, 0, 1.9, 2.2, 0.7, 1.95, 'body'], [3.5, 0, 0.75, 2.1, 0.7, 1.45, 'body'], [2.35, 0, 1.7, 2.24, 1.45, 1.95, 'glass'], [2.3, 0, 1.85, 2.22, 1.95, 2.25, 'body']);
+    P.push([2.25, 0, 0.32, 1.9, 2.25, 2.42, 'bar'], [2.25, -0.62, 0.34, 0.5, 2.27, 2.44, 'barL'], [2.25, 0.62, 0.34, 0.5, 2.27, 2.44, 'barL']);
+    P.push([3.88, 0, 0.05, 1.2, 0.8, 1.35, 'grille'], [3.89, -0.78, 0.06, 0.36, 1.0, 1.24, 'lamp'], [3.89, 0.78, 0.06, 0.36, 1.0, 1.24, 'lamp'], [3.98, 0, 0.26, 2.3, 0.5, 0.82, 'chrome']);
+    P.push([2.7, 0, 2.6, 2.25, 1.0, 1.12, 'accent'], [3.5, 0, 0.77, 0.34, 1.45, 1.48, 'accent']);
+    P.push([1.32, -1.16, 0.2, 0.08, 1.2, 2.3, 'chrome'], [1.32, 1.16, 0.2, 0.08, 1.2, 2.3, 'chrome']);
+    // wrecker body + toolboxes
+    P.push([-1.15, 0, 3.6, 2.3, 0.85, 1.55, 'body'], [-1.15, 0, 3.62, 2.32, 1.18, 1.3, 'accent'], [-1.15, 0, 3.4, 1.4, 1.55, 1.62, 'frame']);
+    // boom, cable, underlift
+    P.push([-2.7, 0, 0.45, 0.55, 1.55, 3.2, 'accent'], [-3.55, 0, 1.9, 0.34, 2.95, 3.25, 'accent'], [-4.45, 0, 0.07, 0.07, 1.0, 3.0, 'cable']);
+    P.push([-4.0, 0, 1.6, 0.42, 0.45, 0.68, 'frame'], [-4.75, 0, 0.32, 2.0, 0.42, 0.7, 'accent']);
+    P.push([-3.0, -0.9, 0.06, 0.22, 0.95, 1.35, 'tail'], [-3.0, 0.9, 0.06, 0.22, 0.95, 1.35, 'tail'], [-2.95, 0, 0.06, 1.2, 0.9, 1.0, 'barL']);
+    S3.KINDS.tow = { len: 9.7, wid: 2.4, h: 3.25, kmin: 2.6, parts: P };
+    S3.PALETTES.tow = { body: '#0b0d12', accent: '#ffc61a', glass: '#38bdf8', tire: '#050506', rim: '#d1d5db', hub: '#111827', frame: '#1f2329', grille: '#111111', lamp: '#fff4c2', tail: '#ef4444', bar: '#1a1a1a', barL: '#ff8a1a', chrome: '#cbd5e1', cable: '#111' };
+  }
+  const $ = (id) => document.getElementById(id);
+  const R = Math.PI / 180;
+  const segM = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos(a[1] * R) * 111320, (b[1] - a[1]) * 110574);
+  const brg = (a, b) => { const dx = (b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2 * R), dy = b[1] - a[1]; return ((Math.atan2(dx, dy) / R) + 360) % 360; };
+  const clock = (mins) => { const t = START.h * 60 + START.m + Math.round(mins), h = Math.floor(t / 60) % 24, mm = t % 60; return ((h + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (h >= 12 ? ' PM' : ' AM'); };
+
+  // ---- notifications: drop in from the top, newest on top, up to 3 at a time ----
+  const ICONS = {
+    van: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16V8a2 2 0 0 1 2-2h9l4 4h1a2 2 0 0 1 2 2v4"/><path d="M3 16h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/></svg>',
+    pin: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+    ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    heart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.8-7-10.2A4.2 4.2 0 0 1 12 8a4.2 4.2 0 0 1 7 2.8C19 16.2 12 21 12 21z"/></svg>'
+  };
+  function notify(icon, title, sub, dark) {
+    const st = $('stack');
+    const n = document.createElement('div'); n.className = 'nt';
+    n.innerHTML = '<div class="ic' + (dark ? ' dk' : '') + '">' + ICONS[icon] + '</div><div class="tx"><div class="ap"><span>SEEMYDRIVER · TOWING</span><span>now</span></div><b></b><small></small></div>';
+    n.querySelector('b').textContent = title; n.querySelector('small').textContent = sub;
+    st.insertBefore(n, st.firstChild);
+    requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add('in')));
+    while (st.children.length > 3) { const o = st.lastChild; st.removeChild(o); }
+    setTimeout(() => { n.classList.add('out'); setTimeout(() => n.remove(), 500); }, 9000);
+  }
+  function clearNotes() { $('stack').innerHTML = ''; }
+  function steps(n) { [...$('steps').children].forEach((el, i) => { el.classList.toggle('on', i < n); el.classList.toggle('now', i === n - 1); }); }
+
+  async function route(A, B) {
+    const pair = A.join(',') + ';' + B.join(',');
+    try { const j = await (await fetch('https://api.mapbox.com/directions/v5/mapbox/driving/' + pair + '?geometries=geojson&overview=full&access_token=' + TOKEN)).json(); const c = j.routes && j.routes[0] && j.routes[0].geometry.coordinates; if (c && c.length > 2) return { c, s: j.routes[0].duration }; } catch (e) {}
+    try { const j = await (await fetch('https://router.project-osrm.org/route/v1/driving/' + pair + '?geometries=geojson&overview=full')).json(); const c = j.routes && j.routes[0] && j.routes[0].geometry.coordinates; if (c && c.length > 2) return { c, s: j.routes[0].duration }; } catch (e) {}
+    return { c: [A, B], s: 600 };
+  }
+  function line(coords) {
+    const cum = [0];
+    for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + segM(coords[i - 1], coords[i]));
+    const L = cum[cum.length - 1] || 1;
+    const at = (m) => { m = Math.max(0, Math.min(L, m)); let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= m) lo = mid; else hi = mid; } const t = (m - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = coords[lo], b = coords[hi]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+    return { coords, L, at, b: (m) => brg(at(Math.max(0, m - 6)), at(Math.min(L, m + 12))) };
+  }
+  const ease = (k) => k < 0.08 ? k * k / 0.16 : (k > 0.92 ? 1 - (1 - k) * (1 - k) / 0.16 : k - 0.04);
+
+  const map = new mapboxgl.Map({ container: 'map', style: S3 ? S3.STYLE : 'https://tiles.openfreemap.org/styles/liberty', center: VAN0, zoom: 17, pitch: 62, maxPitch: 85, interactive: true, attributionControl: { compact: true } });
+  if (S3) { S3.dress(map); try { S3.cinematic(map); } catch (e) {} }
+  // v3: evening, not midnight. Lighter streets and ground so the town is easy to see, lamps and headlights still glow.
+  function brighten() {
+    let st; try { st = map.getStyle(); } catch (e) { return; }
+    (st.layers || []).forEach((l) => {
+      const id = String(l.id).toLowerCase(); if (/^smd/.test(id)) return;
+      try {
+        if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#58535e');
+        else if (l.type === 'fill') {
+          if (/water/.test(id)) map.setPaintProperty(l.id, 'fill-color', '#3d6b94');
+          else if (/park|grass|garden|meadow|pitch|golf|recreation|wood|forest|scrub|landcover|cemetery/.test(id)) map.setPaintProperty(l.id, 'fill-color', '#5b8a4c');
+          else map.setPaintProperty(l.id, 'fill-color', '#635d66');
+        } else if (l.type === 'line' && /road|highway|street|motorway|trunk|primary|secondary|tertiary|minor|service|bridge|tunnel|path/.test(id)) {
+          map.setPaintProperty(l.id, 'line-color', /casing|outline/.test(id) ? '#3a373d' : '#8d8994');
+        }
+      } catch (e) {}
+    });
+    try { map.setLight({ anchor: 'map', color: '#ffe2bf', intensity: 0.8, position: [1.3, 250, 55] }); } catch (e) {}
+    // crazy Texas purple sunset in the sky behind the city
+    try { map.setSky({ 'sky-color': '#3b1d6e', 'horizon-color': '#ff6a3d', 'sky-horizon-blend': 0.85, 'horizon-fog-blend': 0.6, 'fog-color': '#d9488f', 'fog-ground-blend': 0.35, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 18, 0.9] }); } catch (e) { try { map.setSky({ 'sky-color': '#3b1d6e', 'horizon-color': '#ff6a3d', 'sky-horizon-blend': 0.85, 'horizon-fog-blend': 0.6, 'fog-color': '#d9488f', 'fog-ground-blend': 0.35 }); } catch (e2) {} }
+    try { if (map.getLayer('smd3d-lamp-glow')) { map.setPaintProperty('smd3d-lamp-glow', 'fill-opacity', 0.42); map.setPaintProperty('smd3d-lamp-glow', 'fill-color', '#ffe39a'); } } catch (e) {}
+  }
+  map.on('load', () => { setTimeout(brighten, 60); setTimeout(brighten, 1500); setTimeout(brighten, 4000); });
+  try { new ResizeObserver(() => map.resize()).observe($('map')); } catch (e) {}
+  const ready = new Promise((res) => map.on('load', res));
+  let started = false; window.__hzStart = () => { started = true; };
+
+  Promise.all([route(VAN0, HOME), route(HOME, CLINIC), ready]).then(([r1, r2]) => {
+    const A = line(r1.c), B = line(r2.c);
+    const leg1Min = Math.max(3, Math.round((r1.s || 240) / 60)), leg2Min = Math.max(8, Math.round((r2.s || 720) / 60));
+
+    map.addSource('hz-route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: A.coords } } });
+    if (S3) S3.routeLayers(map, 'hz-route', 'hz-route-line');
+    else map.addLayer({ id: 'hz-route-line', type: 'line', source: 'hz-route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffc61a', 'line-width': 7 } });
+    try { map.setPaintProperty('hz-route-line', 'line-color', '#ffc61a'); } catch (e) {}
+    const showLine = (c) => map.getSource('hz-route').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } });
+
+    if (S3 && S3.pinElement) {
+      new mapboxgl.Marker({ element: S3.pinElement('YOUR CAR'), anchor: 'bottom' }).setLngLat(B.coords[0]).addTo(map);
+      new mapboxgl.Marker({ element: S3.pinElement('THE SHOP'), anchor: 'bottom' }).setLngLat(B.coords[B.coords.length - 1]).addTo(map);
+    }
+    // truck sign riding above the tow truck
+    const sign = document.createElement('div'); sign.className = 'vt'; sign.innerHTML = '<svg class="emb" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="18" fill="#ffc61a"/><ellipse cx="22.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#0a0a0b" stroke-width="2.4"/><ellipse cx="41.5" cy="31" rx="11.5" ry="14.5" fill="#fff" stroke="#0a0a0b" stroke-width="2.4"/><circle class="pu" cx="22.5" cy="33" r="5.8" fill="#0a0a0b"/><circle class="pu" cx="41.5" cy="33" r="5.8" fill="#0a0a0b"/><circle cx="24.6" cy="30.4" r="1.8" fill="#fff"/><circle cx="43.6" cy="30.4" r="1.8" fill="#fff"/><path d="M24 52 q8 5 16 0" stroke="#0a0a0b" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>' + '<b>TRUCK 7 · MIKE</b>';
+    const tag = new mapboxgl.Marker({ element: sign, anchor: 'bottom' }).setLngLat(VAN0).addTo(map);
+    const van = S3 ? S3.vehicleMarker(map, { kind: (S3.KINDS && S3.KINDS.tow) ? 'tow' : 'monster', colors: {}, scale: 1, tag: tag }) : new mapboxgl.Marker({ color: '#ffc61a' }).setLngLat(VAN0).addTo(map);
+    if (!S3) tag.setOffset([0, -40]);
+    // big towing sign by the road at the start
+    try { if (S3 && S3.billboard) { const p = A.at(Math.min(A.L * 0.25, 120)), bb = A.b(Math.min(A.L * 0.25, 120)); const q = S3.offset ? S3.offset(p, bb, 0, 20) : p; S3.billboard(map, '24/7 TOWING', 'WATCH US ROLL IN').place(q, bb); } } catch (e) {}
+    // ---- movie extras: street lamps + traffic lights, headlights, the towed car on the hitch, traffic, smoke, people ----
+    try { S3 && S3.streetProps(map, A.coords); S3 && S3.streetProps(map, B.coords); } catch (e) {}
+    try { S3 && S3.headlights && S3.headlights(map, van); const hb = () => { try { if (map.getLayer('smd3d-beams')) { map.setLayerZoomRange('smd3d-beams', 16.6, 24); map.off('render', hb); } } catch (e) {} }; map.on('render', hb); } catch (e) {}
+    const off = (p, b, f, r) => (S3 && S3.offset) ? S3.offset(p, b, f, r) : p;
+    // the broken-down car: sits on the shoulder with hazards, then rides behind the truck on the hitch
+    const car = S3 ? S3.vehicleMarker(map, { kind: 'pickup', colors: { body: '#9aa3ad', cab: '#7d8792', accent: '#c9ced4', pin: '#c9ced4' }, scale: 0.95 }) : null;
+    const hz = document.createElement('div'); hz.className = 'hzd'; hz.innerHTML = '<i></i><i></i>';
+    const hzM = new mapboxgl.Marker({ element: hz, anchor: 'bottom' }).setLngLat(B.coords[0]).addTo(map);
+    // exhaust smoke off the truck
+    const ex = document.createElement('div'); ex.className = 'exh'; ex.innerHTML = '<i></i><i></i><i></i><i></i>';
+    const exM = new mapboxgl.Marker({ element: ex, anchor: 'bottom' }).setLngLat(VAN0).addTo(map);
+    // people: the stranded driver waiting by the car, and a guy on the corner smoking
+    const guy = (cls) => { const d = document.createElement('div'); d.className = 'man ' + cls; d.innerHTML = '<svg viewBox="0 0 30 60" width="20" height="40" aria-hidden="true"><circle cx="15" cy="8" r="6" fill="#d9a77c"/><path d="M7 18 Q15 14 23 18 L24 38 H6 Z" fill="' + (cls === 'cig' ? '#3b4a6b' : '#7a2e2e') + '"/><path d="M8 38 L9 58 H14 L15 42 L16 58 H21 L22 38 Z" fill="#22252b"/>' + (cls === 'cig' ? '<path d="M22 20 L27 13" stroke="#3b4a6b" stroke-width="4" stroke-linecap="round"/><path d="M26 12 L29 10" stroke="#fff" stroke-width="2"/><circle cx="29.3" cy="9.8" r="1.3" fill="#ff7a1a"/>' : '<path d="M22 20 L26 10" stroke="#7a2e2e" stroke-width="4" stroke-linecap="round"/><rect x="24.5" y="5" width="4" height="7" rx="1" fill="#111"/><rect x="25.3" y="6" width="2.4" height="4.6" fill="#7dd3fc"/>') + '</svg>' + (cls === 'cig' ? '<b></b><b></b><b></b>' : ''); return d; };
+    const waitM = new mapboxgl.Marker({ element: guy('wait'), anchor: 'bottom' }).setLngLat(off(B.coords[0], B.b(0), 3, 9)).addTo(map);
+    const cornerP = A.at(A.L * 0.55), cornerB = A.b(A.L * 0.55);
+    new mapboxgl.Marker({ element: guy('cig'), anchor: 'bottom' }).setLngLat(off(cornerP, cornerB, 0, 15)).addTo(map);
+    new mapboxgl.Marker({ element: guy('cig'), anchor: 'bottom' }).setLngLat(off(B.at(B.L * 0.6), B.b(B.L * 0.6), 0, -15)).addTo(map);
+    // traffic: cars coming the other way and riding along
+    const traffic = [];
+    const PAINT = [['van', { body: '#c0392b', accent: '#e5e7eb', trim: '#111' }], ['pickup', { body: '#1e40af', cab: '#1e3a8a', accent: '#e5e7eb', pin: '#e5e7eb' }], ['van', { body: '#f8fafc', accent: '#94a3b8', trim: '#111' }], ['pickup', { body: '#374151', cab: '#1f2937', accent: '#d1d5db', pin: '#d1d5db' }], ['pickup', { body: '#065f46', cab: '#064e3b', accent: '#d1d5db', pin: '#d1d5db' }], ['van', { body: '#f59e0b', accent: '#111', trim: '#111' }]];
+    if (S3) PAINT.forEach((p, i) => { const ln = i % 2 ? B : A; traffic.push({ ln, v: S3.vehicleMarker(map, { kind: p[0], colors: p[1], scale: 0.95 }), off: i * 0.17, dur: 26 + i * 5, onc: i % 3 !== 2 }); });
+    setTimeout(() => { try { S3 && S3.plantTrees(map, A.coords.concat(B.coords), A.coords[0], 2600); } catch (e) {} }, 1500);
+
+    let phase = 'wait', simT = 0, last = performance.now(), camB = null, sent = {};
+    let follow = true, droneUntil = 0, zoomAdd = 0, speed = 1;
+    const setFollow = (on) => { follow = on; $('bFollow').classList.toggle('on', on); if (!on) droneUntil = 0; $('bDrone').classList.toggle('on', droneUntil > performance.now()); };
+    ['dragstart', 'rotatestart', 'pitchstart'].forEach((ev) => map.on(ev, (e) => { if (e.originalEvent) setFollow(false); }));
+    map.on('wheel', () => setFollow(false));
+    $('bFollow').onclick = () => setFollow(true);
+    $('bDrone').onclick = () => { setFollow(true); droneUntil = performance.now() + 12000; $('bDrone').classList.add('on'); };
+    $('bFit').onclick = () => { setFollow(false); const bb = new mapboxgl.LngLatBounds(); A.coords.concat(B.coords).forEach((c) => bb.extend(c)); const pd = pad(); map.fitBounds(bb, { padding: { top: 120, left: (pd.left || 0) + 40, right: 70, bottom: (pd.bottom || 0) + 60 }, pitch: 45, bearing: 0, duration: 1100 }); };
+    $('bSpeed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('bSpeed').textContent = 'Speed ' + speed + '×'; };
+    $('bAgain').onclick = () => { reset(); setFollow(true); if (window.hzSong && !hzSong.paused) hzSong.currentTime = 0; };
+    const zoom = (d) => { if (follow) zoomAdd = Math.max(-1.5, Math.min(2.5, zoomAdd + d)); else map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); };
+    $('bIn').onclick = () => zoom(1); $('bOut').onclick = () => zoom(-1);
+    const sizeVars = () => { const sh = document.querySelector('.sheet'); document.documentElement.style.setProperty('--sheetH', (innerWidth >= 760 ? 0 : sh.offsetHeight) + 'px'); };
+    sizeVars(); addEventListener('resize', sizeVars);
+    // keep the truck in the open middle of the screen: below the bar + alerts, above the card + buttons
+    const pad = () => { const sh = document.querySelector('.sheet'), H = innerHeight; const top = Math.min(170, Math.round(H * 0.2)); if (innerWidth >= 760) return { left: 420, right: 70, top: top, bottom: 90 }; const bot = Math.min(Math.round(H * 0.62) - top, (sh ? sh.offsetHeight : 230) + 70); return { left: 0, right: 0, top: top, bottom: Math.max(0, bot) }; };
+
+    function reset() {
+      phase = 'approach'; simT = 0; sent = {}; steps(1); $('glow').classList.remove('on'); clearNotes(); showLine(A.coords);
+      $('head').textContent = 'Your tow truck is on the way'; $('etaL').textContent = 'TRUCK THERE IN';
+      $('eta').textContent = leg1Min + ' min'; $('dist').textContent = (A.L / 1609).toFixed(1) + ' mi';
+    }
+    const once = (k, fn) => { if (!sent[k]) { sent[k] = 1; fn(); } };
+    let pos = A.at(0), head = A.b(0);
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      if (phase === 'wait') { if (started) { reset(); droneUntil = performance.now() + 9000; $('bDrone').classList.add('on'); notify('van', 'Tow truck dispatched', 'Mike in Truck 7 · there by ' + clock(leg1Min)); } }
+      else {
+        simT += dt * ((phase === 'approach' || phase === 'drive') ? speed : 1);
+        if (phase === 'approach') {
+          const k = Math.min(1, simT / APPROACH_S), m = A.L * Math.max(0, Math.min(1, ease(k)));
+          pos = A.at(m); head = A.b(Math.min(m, A.L - 12));
+          const left = leg1Min * (1 - m / A.L);
+          $('eta').textContent = left < 1 ? 'Here' : Math.ceil(left) + ' min'; $('dist').textContent = ((A.L - m) / 1609).toFixed(1) + ' mi';
+          if (k > 0.55) once('near', () => notify('pin', 'Mike is 2 minutes away', 'Stay safe, he sees exactly where you are'));
+          if (k >= 1) { phase = 'pickup'; simT = 0; steps(2); if (follow) { droneUntil = performance.now() + 12000; $('bDrone').classList.add('on'); } once('here', () => notify('van', 'Your tow truck is here', 'Hazards on · Mike is pulling up behind you', true)); $('head').textContent = 'Hooking up your car'; setTimeout(() => { if (phase === 'pickup') { steps(3); notify('van', 'Mike is hooking up your car', 'Winch on · straps tight'); } }, 2600); $('eta').textContent = 'Here'; $('dist').textContent = '0.0 mi'; }
+        } else if (phase === 'pickup') {
+          if (simT > 7) {
+            phase = 'drive'; simT = 0; steps(4); showLine(B.coords);
+            $('head').textContent = 'Your car is headed to the shop'; $('etaL').textContent = 'AT THE SHOP IN';
+            notify('ok', 'Your car is hooked up', 'On the wrecker, headed to the shop · ' + clock(leg1Min + 2));
+          }
+        } else if (phase === 'drive') {
+          const k = Math.min(1, simT / DRIVE_S), m = B.L * Math.max(0, Math.min(1, ease(k)));
+          pos = B.at(m); head = B.b(Math.min(m, B.L - 12));
+          const left = Math.max(0, leg2Min * (1 - m / B.L));
+          $('eta').textContent = left < 1 ? 'Arriving' : Math.ceil(left) + ' min'; $('dist').textContent = ((B.L - m) / 1609).toFixed(1) + ' mi';
+          if (k > 0.35) once('half', () => notify('heart', 'Halfway to the shop', 'Watch every turn live'));
+          if (k > 0.8) once('soon', () => notify('pin', 'Almost there', '2 minutes to Main Street Auto'));
+          if (k >= 1) {
+            phase = 'done'; simT = 0; steps(5); $('glow').classList.add('on');
+            $('head').textContent = 'Dropped off at the shop'; $('etaL').textContent = 'DELIVERED'; $('eta').textContent = clock(leg1Min + 2 + leg2Min); $('dist').textContent = '0.0 mi';
+            notify('ok', 'Your car is at the shop', 'Delivered safe · ' + clock(leg1Min + 2 + leg2Min), true);
+          }
+        } else if (phase === 'done' && simT > 9) reset();
+      }
+      van.setLngLat(pos); if (van.setRotation) van.setRotation(head);
+      const tsec = now / 1000;
+      traffic.forEach((t) => { const L = t.ln.L, u = ((tsec / t.dur + t.off) % 1); const mm = t.onc ? L * (1 - u) : L * u; const bb = (t.ln.b(Math.max(6, Math.min(mm, L - 12))) + (t.onc ? 180 : 0)) % 360; t.v.setLngLat(off(t.ln.at(mm), bb, 0, 3.4)); if (t.v.setRotation) t.v.setRotation(bb); });
+      exM.setLngLat(off(pos, head, 3.4, -3.1)); ex.classList.toggle('puff', phase === 'approach' || phase === 'drive');
+      if (car) {
+        if (phase === 'drive' || phase === 'done') { const mB = B.L * Math.max(0, Math.min(1, ease(Math.min(1, phase === 'done' ? 1 : simT / DRIVE_S)))); const back = Math.max(0, mB - 21); car.setLngLat(B.at(back)); if (car.setRotation) car.setRotation(B.b(Math.min(back, B.L - 12))); hzM.setLngLat(B.at(back)); }
+        else { car.setLngLat(off(B.coords[0], B.b(0), 0, 3.2)); if (car.setRotation) car.setRotation(B.b(0)); hzM.setLngLat(off(B.coords[0], B.b(0), 0, 3.2)); }
+      }
+      hz.classList.toggle('off', phase === 'done');
+      waitM.getElement().style.display = (phase === 'drive' || phase === 'done') ? 'none' : '';
+      if (!S3) tag.setLngLat(pos);
+      if (S3) { try { S3.keepTrees(map, phase === 'drive' || phase === 'done' ? B.coords : A.coords, pos); } catch (e) {} }
+      camB = camB == null ? head : (camB + (((head - camB + 540) % 360) - 180) * (1 - Math.exp(-dt / 1.2)) + 360) % 360;
+      const orbit = phase === 'done' ? simT * 30 : (phase === 'pickup' ? simT * 22 : 0);
+      const sway = phase === 'wait' ? now / 160 : 0;
+      if (follow) {
+        const dr = droneUntil > now ? (12000 - (droneUntil - now)) / 1000 : -1;
+        if (dr < 0 && droneUntil) { droneUntil = 0; $('bDrone').classList.remove('on'); }
+        const dOrbit = dr >= 0 ? dr * 30 : 0, dZoom = dr >= 0 ? -0.9 * Math.sin(Math.PI * dr / 12) : 0;
+        const z = phase === 'wait' ? 17.4 : (phase === 'done' ? 18.4 : (phase === 'pickup' ? 18.6 : 18.1));
+        map.jumpTo({ center: pos, bearing: (camB + sway + orbit + dOrbit + 360) % 360, pitch: dr >= 0 ? 60 + 16 * Math.sin(Math.PI * dr / 12) : (phase === 'done' || phase === 'pickup' ? 72 : 70), zoom: z + zoomAdd + dZoom, padding: pad() });
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+<script>
+/* song: only after "Watch the demo" is tapped */
+var hzShared = null; try { if (window.parent !== window && window.parent.__twSong) hzShared = window.parent.__twSong; } catch (e) {}
+var hzSong = hzShared || new Audio('/seemydriver-towing-theme.mp3'); hzSong.preload = 'auto'; hzSong.volume = 0.85; window.hzSong = hzSong;
+function paintSong() { var b = document.getElementById('bSong'); var on = !hzSong.paused; b.classList.toggle('on', on); b.textContent = on ? '🎵 Music on' : '🎵 Play music'; if (on) document.getElementById('tapSound').hidden = true; }
+function tryPlay() { hzSong.play().then(paintSong).catch(function () { document.getElementById('tapSound').hidden = false; }); }
+document.getElementById('tapSound').onclick = function () { hzSong.play().then(paintSong).catch(function () {}); };
+hzSong.addEventListener('error', function () { var b = document.getElementById('bSong'); b.textContent = '🎵 Song file missing'; });
+['play', 'pause', 'ended'].forEach(function (ev) { hzSong.addEventListener(ev, paintSong); });
+function begin(withSound) {
+  document.getElementById('intro').classList.add('gone');
+  if (withSound) { if (!hzShared) hzSong.currentTime = 0; tryPlay(); }
+  try { var d = document.documentElement; if (withSound && !/[?&]show=1/.test(location.search) && matchMedia('(max-width:760px)').matches && d.requestFullscreen) d.requestFullscreen().catch(function () {}); } catch (e) {}
+  if (window.__hzStart) window.__hzStart();
+}
+document.getElementById('go').onclick = function () { begin(true); };
+if (/[?&]show=1/.test(location.search)) { document.body.classList.add('show'); dispatchEvent(new Event('resize')); document.getElementById('intro').style.display = 'none'; setTimeout(function () { begin(true); }, 300); }
+document.getElementById('goQuiet').onclick = function () { begin(false); };
+document.getElementById('bSong').onclick = function () { if (hzSong.paused) { if (hzSong.ended) hzSong.currentTime = 0; hzSong.play().then(paintSong).catch(function () {}); } else hzSong.pause(); };
+</script>
+</body>
+</html>
